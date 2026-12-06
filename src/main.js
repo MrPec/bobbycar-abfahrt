@@ -42,12 +42,12 @@ const FAHR = {
 
 // ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
 const KAMERA = {
-  abstand: 5.6,
+  abstand: 5.4,
   abstandJeTempo: 0.035,
-  hoehe: 3.3,
-  hoeheJeTempo: 0.085,
+  hoehe: 2.9,
+  hoeheJeTempo: 0.045,
   voraus: 9, // so weit vor Benni liegt der Punkt, auf den die Kamera schaut
-  vorausJeTempo: 0.28,
+  vorausJeTempo: 0.2,
 };
 
 // ---------- Szene ----------

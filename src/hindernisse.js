@@ -225,34 +225,43 @@ export function buildObstacles(scene) {
   }
 
   // Hindernisse entlang der Strecke verteilen – gegen Ende dichter.
-  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'oel', 'matsch', 'maulwurf', 'rampe'];
-  const gewicht = [2.6, 2.4, 2, 2, 2, 3.2, 1.5, 2, 1.6];
+  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'oel', 'matsch', 'maulwurf'];
+  const gewicht = [2.6, 2.4, 2, 2, 2, 3.2, 1.5, 2];
+
+  // Schanzen kommen zuerst und fest: vier Stück, jeweils an der geradesten Stelle ihres Abschnitts.
+  // Davor und dahinter (Flugbahn!) bleibt der Weg frei.
+  const schanzen = [0.18, 0.4, 0.62, 0.84].map((anteil) => {
+    const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
+    let best = anteil * LEN - 40;
+    for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
+    add('rampe', best, 0);
+    starArc(best + 6, 0, [2.1, 3.0, 3.2, 2.6, 1.6], 4.5);
+    return best;
+  });
   const summe = gewicht.reduce((a, b) => a + b, 0);
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
   let d = 85;
   let letzte = '';
   while (d < LEN - 70) {
+    const schanze = schanzen.find((r) => d > r - 18 && d < r + 32);
+    if (schanze !== undefined) {
+      d = schanze + 32 + rng() * 6;
+      continue;
+    }
     const fortschritt = d / LEN;
     let kind;
     do {
       let x = rng() * summe;
       kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || 'stein';
     } while (kind === letzte);
-    if (kind === 'rampe') {
-      // Schanzen nur dort, wo der Weg einigermaßen geradeaus läuft
-      let best = d;
-      for (let t = d - 6; t <= d + 6; t += 1) if (Math.abs(dcx(t)) < Math.abs(dcx(best))) best = t;
-      if (Math.abs(dcx(best)) > 0.2 || d < 150) kind = 'stein';
-      else d = best;
-    }
     letzte = kind;
     let extra = 0;
     const lat = rand(-1, 1) * (HALF_W - 1.0);
     switch (kind) {
       case 'stein':
         add('stein', d, lat, rand(0, 6));
-        if (rng() < 0.3 + fortschritt * 0.3) add('stein', d + rand(-1, 1), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+        if (rng() < 0.3 + fortschritt * 0.3) add('stein', d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
         break;
       case 'stamm': {
         const s = seite();
@@ -265,8 +274,7 @@ export function buildObstacles(scene) {
         if (fortschritt > 0.45 && rng() < 0.5) add('igel', d + 5, 0);
         break;
       case 'schaf':
-        add('schaf', d, lat, Math.PI + rand(-0.6, 0.6));
-        if (rng() < 0.35 + fortschritt * 0.3) add('schaf', d + rand(1, 3), lat + (lat > 0 ? -1 : 1) * rand(3.0, 3.6), Math.PI + rand(-0.6, 0.6));
+        add('schaf', d, lat, Math.PI + rand(-0.6, 0.6)); // Schafe stehen immer allein
         break;
       case 'pfuetze':
       case 'oel':
@@ -283,14 +291,9 @@ export function buildObstacles(scene) {
         extra = 8;
         break;
       }
-      case 'rampe':
-        add('rampe', d, 0);
-        starArc(d + 6, 0, [2.1, 3.0, 3.2, 2.6, 1.6], 4.5);
-        extra = 22;
-        break;
     }
     const luecke = lerp(30, 19, fortschritt) + rng() * 10 + extra;
-    if (kind !== 'rampe' && rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
+    if (rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
     d += luecke;
   }
   starLine(20, 0, 5, 5); // die ersten Sterne zeigen den Weg
