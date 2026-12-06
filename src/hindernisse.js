@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { LEN, HALF_W, base, frame, posAt, slopeAt, dcx } from './bahn.js';
-import { Builder, outlined, vertexToon, toonMat, kugel, knubbel, zylinder, kegel } from './toon.js';
+import { Builder, outlined, vertexToon, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, lerp } from './util.js';
 
 export const RAMPE = { w: 3.2, l: 3.6, h: 1.0 };
@@ -116,32 +116,158 @@ const ART = {
   rampe: { r: 0, h: 0, halfW: 0, kippen: true, outline: 0.035 },
 };
 
-/** Flache Lachen: Man kann drüberspringen. Farben: Grund, zwei Glanzflecken. */
+/**
+ * Flache Lachen: Man kann drüberspringen. Jede wird als Comic-Klecks auf eine Textur gemalt:
+ * unregelmäßiger Umriss, dunkler Rand, Glanz und ein paar Spritzer drumherum.
+ */
 export const LACHEN = {
-  pfuetze: [0x79cdfc, 0xc4ecff, 0xa6e0ff], // Wasser: bremst ein wenig
-  oel: [0x2b2b33, 0x9a6bff, 0x3fd6c8], // Öl: das Auto schlingert
-  matsch: [0x6b4226, 0xa87850, 0x8d5e38], // Matsch: bremst kräftig
+  pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff' }, // Wasser: bremst ein wenig
+  oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f' }, // Öl: das Auto schlingert
+  matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f' }, // Matsch: bremst kräftig
 };
+
+const lachenTexCache = {};
+function lachenTex(kind, variante) {
+  const key = kind + variante;
+  if (lachenTexCache[key]) return lachenTexCache[key];
+  const rng = mulberry32(kind.length * 31 + variante * 7 + 3);
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const M = 256;
+  const F = LACHEN[kind];
+  g.lineJoin = g.lineCap = 'round';
+
+  // Umriss: Kreis mit zufällig ein- und ausgebeulten Stellen, weich verbunden
+  const n = 9;
+  const beulen = Array.from({ length: n }, () => 0.72 + rng() * 0.28);
+  const klecks = (k, dx = 0, dy = 0) => {
+    const p = beulen.map((r, i) => {
+      const a = (i / n) * Math.PI * 2;
+      return [M + dx + Math.cos(a) * 200 * r * k, M + dy + Math.sin(a) * 200 * r * k];
+    });
+    const mitte = (i) => [(p[i][0] + p[(i + 1) % n][0]) / 2, (p[i][1] + p[(i + 1) % n][1]) / 2];
+    g.beginPath();
+    g.moveTo(...mitte(n - 1));
+    for (let i = 0; i < n; i++) g.quadraticCurveTo(...p[i], ...mitte(i));
+    g.closePath();
+  };
+  const punkt = (x, y, r, fill, stroke, breit = 6) => {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = fill;
+    g.fill();
+    if (stroke) {
+      g.lineWidth = breit;
+      g.strokeStyle = stroke;
+      g.stroke();
+    }
+  };
+  const bogen = (x, y, r, von, bis, farbe, breit) => {
+    g.beginPath();
+    g.arc(x, y, r, von, bis);
+    g.lineWidth = breit;
+    g.strokeStyle = farbe;
+    g.stroke();
+  };
+
+  // Spritzer außen herum
+  for (let i = 0; i < 6; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = 212 + rng() * 22;
+    punkt(M + Math.cos(a) * d, M + Math.sin(a) * d, 6 + rng() * 9, F.grund, F.rand, 5);
+  }
+
+  klecks(1);
+  g.fillStyle = F.grund;
+  g.fill();
+  g.lineWidth = 15;
+  g.strokeStyle = F.rand;
+  g.stroke();
+  klecks(0.78, -6, -6);
+  g.fillStyle = F.innen;
+  g.fill();
+
+  if (kind === 'pfuetze') {
+    klecks(0.45, -20, -18);
+    g.fillStyle = '#bdeaff';
+    g.fill();
+    bogen(M - 10, M, 120, Math.PI * 1.08, Math.PI * 1.42, '#ffffff', 13); // Glanzlichter
+    bogen(M - 10, M, 120, Math.PI * 1.5, Math.PI * 1.56, '#ffffff', 13);
+    bogen(M + 20, M + 10, 95, Math.PI * 0.15, Math.PI * 0.4, '#4fb0ee', 9); // kleine Welle
+    punkt(M + 70, M - 60, 7, '#ffffff');
+    punkt(M + 95, M - 30, 4, '#ffffff');
+  } else if (kind === 'oel') {
+    // Regenbogenschlieren: kurze, versetzte Bögen statt geschlossener Ringe
+    klecks(0.5, 25, 20);
+    g.fillStyle = '#3f3a55';
+    g.fill();
+    const schlieren = [
+      ['#9a6bff', 20, 15, 118, 0.05, 0.75],
+      ['#3fd6c8', 20, 15, 100, 0.12, 0.68],
+      ['#ffe45c', 20, 15, 82, 0.2, 0.6],
+      ['#ff6fae', -35, -20, 70, 0.95, 1.45],
+      ['#3fd6c8', -35, -20, 52, 1.0, 1.4],
+      ['#9a6bff', 30, -55, 45, 1.55, 1.95],
+    ];
+    for (const [farbe, dx, dy, r, von, bis] of schlieren) bogen(M + dx, M + dy, r, Math.PI * von, Math.PI * bis, farbe, 12);
+    bogen(M - 10, M, 140, Math.PI * 1.1, Math.PI * 1.36, '#ffffff', 11); // Glanz
+    punkt(M - 100, M - 108, 6, '#ffffff');
+  } else {
+    bogen(M + 10, M + 10, 105, Math.PI * 0.1, Math.PI * 0.55, '#8f5f3a', 12); // Rührspuren
+    bogen(M - 20, M - 10, 70, Math.PI * 0.9, Math.PI * 1.5, '#8f5f3a', 10);
+    bogen(M - 10, M, 135, Math.PI * 1.12, Math.PI * 1.32, '#b58a5e', 10);
+    for (let i = 0; i < 5; i++) {
+      // Blasen
+      const a = rng() * Math.PI * 2;
+      const d = 30 + rng() * 95;
+      const x = M + Math.cos(a) * d;
+      const y = M + Math.sin(a) * d;
+      const r = 9 + rng() * 9;
+      punkt(x, y, r, '#94633c', F.rand, 5);
+      punkt(x - r * 0.3, y - r * 0.3, r * 0.25, '#d2a878');
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return (lachenTexCache[key] = t);
+}
+
+const lachenGeo = new THREE.PlaneGeometry(3.3, 2.7).rotateX(-Math.PI / 2);
+let lachenZaehler = 0;
 
 const geoCache = {};
 function modell(kind) {
   if (LACHEN[kind]) {
-    // Flache Lache auf dem Weg: Grundfläche plus zwei Glanzflecken
-    const [grund, glanz1, glanz2] = LACHEN[kind];
     const g = new THREE.Group();
-    const fleck = (farbe, sx, sz, x, z, y, deckkraft) => {
-      const m = new THREE.Mesh(
-        new THREE.CircleGeometry(1, 24),
-        new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: deckkraft }),
-      );
-      m.rotation.x = -Math.PI / 2;
-      m.scale.set(sx, sz, 1);
-      m.position.set(x, y, z);
-      g.add(m);
-    };
-    fleck(grund, 1.5, 1.15, 0, 0, 0.085, 0.93);
-    fleck(glanz1, 0.55, 0.3, -0.4, -0.3, 0.095, 0.9);
-    fleck(glanz2, 0.4, 0.22, 0.45, 0.35, 0.095, 0.9);
+    const flaeche = new THREE.Mesh(
+      lachenGeo,
+      new THREE.MeshToonMaterial({
+        map: lachenTex(kind, lachenZaehler++ % 3),
+        gradientMap,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+    flaeche.position.y = 0.085;
+    flaeche.receiveShadow = true;
+    flaeche.renderOrder = 1;
+    g.add(flaeche);
+    if (kind === 'matsch') {
+      // ein paar Klumpen, damit der Matsch nicht platt wirkt
+      if (!geoCache.klumpen)
+        geoCache.klumpen = new Builder()
+          .add(knubbel(0.3), 0x8a5a36, { p: [0.45, 0.03, 0.2], s: [1, 0.45, 0.9] })
+          .add(knubbel(0.22), 0x7d5030, { p: [-0.5, 0.03, -0.2], s: [1, 0.5, 1] })
+          .add(knubbel(0.18), 0x94633c, { p: [0.0, 0.03, -0.5], s: [1, 0.5, 1] })
+          .geometry();
+      g.add(outlined(geoCache.klumpen, vertexToon, { outline: 0.025 }));
+    }
     return g;
   }
   if (!geoCache[kind]) geoCache[kind] = MODELLE[kind](new Builder()).geometry();
@@ -191,10 +317,12 @@ export function buildObstacles(scene) {
     const art = ART[kind];
     const p = posAt(d, lat);
     const mesh = modell(kind);
-    mesh.rotation.order = 'YXZ';
     mesh.position.set(p.x, base(-p.z) - (art.sink || 0), p.z);
+    // Reihenfolge XYZ: erst um die Hochachse drehen, dann um die Querachse der Welt kippen.
+    // Der Hang fällt nur in Fahrtrichtung der Welt ab – so liegt alles flach auf, egal wie es verdreht ist.
+    mesh.rotation.order = 'XYZ';
     mesh.rotation.y = p.yaw + yawPlus;
-    if (art.kippen) mesh.rotation.x = -Math.atan(slopeAt(d));
+    if (art.kippen) mesh.rotation.x = -Math.atan(slopeAt(-p.z));
     group.add(mesh);
     const o = {
       kind, d, lat, x: p.x, z: p.z, yaw: p.yaw, r: art.r, h: art.h, halfW: art.halfW,

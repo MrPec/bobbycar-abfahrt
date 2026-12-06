@@ -81,7 +81,7 @@ const schatten = new THREE.Mesh(
   new THREE.CircleGeometry(0.8, 24),
   new THREE.MeshBasicMaterial({ color: 0x2a1a12, transparent: true, opacity: 0.3, depthWrite: false }),
 );
-schatten.rotation.order = 'YXZ';
+schatten.renderOrder = 2; // über den Lachen zeichnen
 scene.add(schatten);
 
 function resize() {
@@ -578,9 +578,8 @@ function schritt(dt) {
     squash: pl.squash, invuln: pl.invuln, push: schiebt, jubel: state === 'finish',
   });
 
-  const flach = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
-  schatten.rotation.set(flach - Math.PI / 2, -pl.heading, 0);
+  schatten.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(d)), 0, -pl.heading);
   const sk = 1 / (1 + pl.hop * 0.35);
   schatten.scale.set(sk, sk * 1.25, 1);
   schatten.material.opacity = 0.32 * sk;
