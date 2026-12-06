@@ -1,0 +1,18 @@
+{
+  "name": "bobbycar-abfahrt",
+  "version": "0.1.0",
+  "description": "Bennis Bergab-Flitzer – ein niedliches Browser-Spiel: Bergabfahrt auf dem Rutschauto",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
+}

@@ -1,0 +1,176 @@
+// Alle Geräusche und die kleine Melodie entstehen direkt im Browser – keine Tondateien.
+
+let ctx = null;
+let master = null;
+let muted = false;
+let roll = null;
+let musikTimer = null;
+
+/** Muss nach einem Klick oder Tastendruck aufgerufen werden, sonst bleibt der Browser stumm. */
+export function start() {
+  if (ctx) {
+    if (ctx.state === 'suspended') ctx.resume();
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.6;
+  master.connect(ctx.destination);
+
+  // Rollgeräusch der Plastikräder: Rauschen durch einen Filter
+  const len = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    last = (last + 0.05 * (Math.random() * 2 - 1)) / 1.05;
+    ch[i] = last * 5;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'bandpass';
+  filt.frequency.value = 300;
+  filt.Q.value = 0.7;
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  src.connect(filt).connect(g).connect(master);
+  src.start();
+  roll = { filt, g };
+}
+
+export function toggleMute() {
+  muted = !muted;
+  if (master) master.gain.value = muted ? 0 : 0.6;
+  return muted;
+}
+
+function ton(f1, f2, dur, { type = 'sine', vol = 0.25, delay = 0 } = {}) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f1, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function rausch(dur, freq, vol, delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const n = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = freq;
+  f.Q.value = 0.8;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+}
+
+function maeh() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  const lfo = ctx.createOscillator();
+  const lg = ctx.createGain();
+  const f = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(430, t);
+  o.frequency.linearRampToValueAtTime(370, t + 0.5);
+  lfo.frequency.value = 11;
+  lg.gain.value = 28;
+  lfo.connect(lg).connect(o.frequency);
+  f.type = 'bandpass';
+  f.frequency.value = 1100;
+  f.Q.value = 1.2;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.3, t + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  o.connect(f).connect(g).connect(master);
+  o.start(t);
+  lfo.start(t);
+  o.stop(t + 0.6);
+  lfo.stop(t + 0.6);
+}
+
+export const sfx = {
+  sprung: () => ton(260, 620, 0.22, { type: 'triangle', vol: 0.22 }),
+  landung: () => rausch(0.12, 220, 0.35),
+  schanze: () => {
+    ton(300, 900, 0.35, { type: 'triangle', vol: 0.22 });
+    ton(600, 1500, 0.35, { vol: 0.1, delay: 0.05 });
+  },
+  stern: (n = 0) => {
+    const f = 880 * Math.pow(2, Math.min(n, 9) / 12);
+    ton(f, 0, 0.12, { type: 'triangle', vol: 0.18 });
+    ton(f * 1.5, 0, 0.2, { type: 'triangle', vol: 0.16, delay: 0.07 });
+  },
+  rempler: (kind) => {
+    ton(180, 60, 0.25, { type: 'square', vol: 0.16 });
+    rausch(0.2, 400, 0.4);
+    if (kind === 'schaf') maeh();
+    else if (kind === 'igel' || kind === 'maulwurf') ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+  },
+  platsch: () => {
+    rausch(0.35, 1400, 0.4);
+    ton(500, 180, 0.2, { vol: 0.1 });
+  },
+  piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
+  fanfare: () => {
+    [523, 659, 784, 1047, 784, 1047].forEach((f, i) => ton(f, 0, i === 5 ? 0.7 : 0.18, { type: 'triangle', vol: 0.22, delay: i * 0.14 }));
+  },
+};
+
+/** Rollgeräusch an Tempo und Untergrund anpassen. */
+export function rollen(speed, aufWeg, amBoden) {
+  if (!roll) return;
+  const t = ctx.currentTime;
+  const v = amBoden ? Math.min(1, speed / 28) : 0;
+  roll.g.gain.setTargetAtTime(v * (aufWeg ? 0.3 : 0.2), t, 0.08);
+  roll.filt.frequency.setTargetAtTime((aufWeg ? 260 : 130) + speed * (aufWeg ? 26 : 8), t, 0.1);
+}
+
+// ---------- Melodie ----------
+// Halbtonschritte über C4; null = Pause. 32 Achtel pro Durchlauf.
+const MELODIE = [16, 19, 21, 19, 16, 12, 14, 16, 19, 16, 14, 12, 14, null, 7, null, 16, 19, 21, 24, 21, 19, 16, 19, 14, 16, 14, 12, 12, null, null, null];
+const BASS = [0, 7, 9, 4, 5, 0, 7, 0];
+const ACHTEL = 0.21;
+
+export function musik(an) {
+  if (musikTimer) {
+    clearInterval(musikTimer);
+    musikTimer = null;
+  }
+  if (!an || !ctx) return;
+  let schritt = 0;
+  let naechste = ctx.currentTime + 0.1;
+  const freq = (halb, oktave) => 261.63 * Math.pow(2, halb / 12 + oktave);
+  musikTimer = setInterval(() => {
+    while (naechste < ctx.currentTime + 0.3) {
+      const delay = Math.max(0, naechste - ctx.currentTime);
+      const m = MELODIE[schritt % 32];
+      if (m !== null) ton(freq(m, 0), 0, ACHTEL * 0.9, { type: 'triangle', vol: 0.05, delay });
+      if (schritt % 4 === 0) ton(freq(BASS[(schritt / 4) % 8], -2), 0, ACHTEL * 1.8, { type: 'sine', vol: 0.09, delay });
+      if (schritt % 2 === 1) rausch(0.03, 6000, 0.03, delay);
+      schritt++;
+      naechste += ACHTEL;
+    }
+  }, 80);
+}

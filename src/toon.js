@@ -1,0 +1,129 @@
+// Comic-Look: Stufen-Schattierung, dunkle Kontur und ein Baukasten,
+// der viele einfache Formen zu einem einzigen Netz verschmilzt.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const KONTUR = 0x3a2418;
+
+// Vier Helligkeitsstufen statt weichem Verlauf.
+const grad = new THREE.DataTexture(new Uint8Array([150, 150, 212, 255]), 4, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter;
+grad.needsUpdate = true;
+export const gradientMap = grad;
+
+const matCache = new Map();
+export function toonMat(color, extra) {
+  if (extra) return new THREE.MeshToonMaterial({ color, gradientMap: grad, ...extra });
+  let m = matCache.get(color);
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ color, gradientMap: grad });
+    matCache.set(color, m);
+  }
+  return m;
+}
+
+/** Material für verschmolzene Netze: die Farbe steckt in den Eckpunkten. */
+export const vertexToon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
+
+// Kontur: dieselbe Form noch einmal, aufgeblasen und von innen gezeichnet.
+const outlineCache = new Map();
+export function outlineMat(thickness = 0.03) {
+  let m = outlineCache.get(thickness);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: KONTUR, side: THREE.BackSide });
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `vec3 transformed = position + normalize( normal ) * ${thickness.toFixed(4)};`,
+      );
+    };
+    m.customProgramCacheKey = () => 'kontur' + thickness;
+    outlineCache.set(thickness, m);
+  }
+  return m;
+}
+
+/** Netz mit Kontur. */
+export function outlined(geo, material, { outline = 0.03, shadow = true } = {}) {
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = shadow;
+  if (outline > 0) mesh.add(new THREE.Mesh(geo, outlineMat(outline)));
+  return mesh;
+}
+
+const _c = new THREE.Color();
+const _m = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const _e = new THREE.Euler();
+const UP = new THREE.Vector3(0, 1, 0);
+
+function bake(geo, color, matrix) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  g.applyMatrix4(matrix);
+  for (const name of Object.keys(g.attributes)) {
+    if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+  }
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  _c.set(color);
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = _c.r;
+    col[i * 3 + 1] = _c.g;
+    col[i * 3 + 2] = _c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+/**
+ * Baukasten: Formen mit Farbe, Position (p), Drehung (r) und Größe (s) sammeln
+ * und am Ende als ein Netz ausgeben. Das spart sehr viele Zeichenaufrufe.
+ */
+export class Builder {
+  constructor() {
+    this.parts = [];
+  }
+
+  add(geo, color, t = {}) {
+    const p = t.p || [0, 0, 0];
+    const s = t.s ?? 1;
+    _p.set(p[0], p[1], p[2]);
+    if (t.q) _q.copy(t.q);
+    else {
+      const r = t.r || [0, 0, 0];
+      _q.setFromEuler(_e.set(r[0], r[1], r[2]));
+    }
+    if (typeof s === 'number') _s.set(s, s, s);
+    else _s.set(s[0], s[1], s[2]);
+    _m.compose(_p, _q, _s);
+    this.parts.push(bake(geo, color, _m));
+    return this;
+  }
+
+  /** Runder Stab von a nach b – für Arme und Beine. */
+  limb(a, b, radius, color) {
+    const va = new THREE.Vector3(...a);
+    const vb = new THREE.Vector3(...b);
+    const len = va.distanceTo(vb);
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, vb.clone().sub(va).normalize());
+    const mid = va.clone().add(vb).multiplyScalar(0.5);
+    return this.add(new THREE.CapsuleGeometry(radius, len, 4, 10), color, { p: mid.toArray(), q });
+  }
+
+  geometry() {
+    return mergeGeometries(this.parts);
+  }
+
+  mesh(opts) {
+    return outlined(this.geometry(), vertexToon, opts);
+  }
+}
+
+// Häufig gebrauchte Grundformen.
+export const kugel = (r = 1, w = 18, h = 12) => new THREE.SphereGeometry(r, w, h);
+export const knubbel = (r = 1, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
+export const zylinder = (r1, r2, h, seg = 12) => new THREE.CylinderGeometry(r1, r2, h, seg);
+export const kegel = (r, h, seg = 10) => new THREE.ConeGeometry(r, h, seg);

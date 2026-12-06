@@ -1,0 +1,373 @@
+// Alles, was auf dem Weg liegt, steht oder läuft – und die Sterne zum Einsammeln.
+
+import * as THREE from 'three';
+import { LEN, HALF_W, base, frame, posAt, slopeAt, dcx } from './bahn.js';
+import { Builder, outlined, vertexToon, toonMat, kugel, knubbel, zylinder, kegel } from './toon.js';
+import { mulberry32, lerp } from './util.js';
+
+export const RAMPE = { w: 3.2, l: 3.6, h: 1.0 };
+
+// ---------- Modelle (vorne ist -Z) ----------
+
+const MODELLE = {
+  stein: (b) =>
+    b
+      .add(knubbel(0.78), 0x9aa3ad, { p: [0, 0.4, 0], s: [1, 0.78, 0.92] })
+      .add(knubbel(0.34), 0xb6bec7, { p: [0.62, 0.18, 0.32] })
+      .add(knubbel(0.24), 0xaab2bb, { p: [-0.6, 0.12, 0.4] }),
+
+  stamm: (b) =>
+    b
+      .add(zylinder(0.36, 0.36, 4.0, 14), 0x9b6a3c, { p: [0, 0.34, 0], r: [0, 0, Math.PI / 2] })
+      .add(zylinder(0.28, 0.28, 4.03, 14), 0xecc88e, { p: [0, 0.34, 0], r: [0, 0, Math.PI / 2] })
+      .add(zylinder(0.13, 0.13, 4.05, 10), 0xd6a868, { p: [0, 0.34, 0], r: [0, 0, Math.PI / 2] })
+      .add(zylinder(0.07, 0.09, 0.4, 6), 0x9b6a3c, { p: [0.8, 0.72, 0], r: [0, 0, -0.5] })
+      .add(kugel(0.16, 8, 6), 0x66c655, { p: [0.98, 0.92, 0], s: [1.3, 0.5, 0.8] }),
+
+  igel: (b) => {
+    b.add(kugel(0.38, 14, 10), 0x7b5133, { p: [0, 0.3, 0.05], s: [1, 0.82, 1.25] });
+    // Stacheln in Reihen über den Rücken
+    for (let i = 0; i < 4; i++)
+      for (let k = -2; k <= 2; k++) {
+        const z = -0.1 + i * 0.16;
+        const x = k * 0.13;
+        const y = 0.56 - Math.abs(k) * 0.07 - Math.abs(i - 1.5) * 0.03;
+        b.add(kegel(0.055, 0.2, 6), 0x4d2f1c, { p: [x, y, z], r: [0.5, 0, -k * 0.35] });
+      }
+    return b
+      .add(kugel(0.2, 12, 10), 0xf2d2a9, { p: [0, 0.25, -0.4], s: [1, 0.95, 1.15] })
+      .add(kugel(0.055, 8, 6), 0x2b2222, { p: [0, 0.26, -0.64] })
+      .add(kugel(0.035, 8, 6), 0x2b2222, { p: [0.09, 0.35, -0.53] })
+      .add(kugel(0.035, 8, 6), 0x2b2222, { p: [-0.09, 0.35, -0.53] })
+      .add(kugel(0.07, 8, 6), 0xf2d2a9, { p: [0.2, 0.05, -0.2] })
+      .add(kugel(0.07, 8, 6), 0xf2d2a9, { p: [-0.2, 0.05, -0.2] })
+      .add(kugel(0.07, 8, 6), 0xf2d2a9, { p: [0.2, 0.05, 0.3] })
+      .add(kugel(0.07, 8, 6), 0xf2d2a9, { p: [-0.2, 0.05, 0.3] });
+  },
+
+  schaf: (b) => {
+    const wolle = 0xfffaf0;
+    const dunkel = 0x4b3a3a;
+    b.add(knubbel(0.56), wolle, { p: [0, 0.85, 0.05], s: [1, 0.95, 1.15] });
+    for (const [x, y, z, r] of [
+      [0.32, 0.92, 0.3, 0.36],
+      [-0.32, 0.92, 0.3, 0.36],
+      [0.3, 0.9, -0.28, 0.36],
+      [-0.3, 0.9, -0.28, 0.36],
+      [0, 1.2, 0.05, 0.38],
+      [0, 0.9, 0.55, 0.32],
+    ])
+      b.add(knubbel(r), wolle, { p: [x, y, z] });
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) b.add(zylinder(0.07, 0.07, 0.5, 8), dunkel, { p: [sx * 0.25, 0.25, sz * 0.27 + 0.05] });
+    return b
+      .add(kugel(0.26, 14, 10), dunkel, { p: [0, 1.02, -0.62], s: [0.85, 1, 1] })
+      .add(knubbel(0.17), wolle, { p: [0, 1.27, -0.55] })
+      .add(kugel(0.1, 8, 6), dunkel, { p: [0.27, 1.05, -0.56], s: [1.3, 0.5, 0.7] })
+      .add(kugel(0.1, 8, 6), dunkel, { p: [-0.27, 1.05, -0.56], s: [1.3, 0.5, 0.7] })
+      .add(kugel(0.07, 8, 6), 0xffffff, { p: [0.1, 1.08, -0.83] })
+      .add(kugel(0.07, 8, 6), 0xffffff, { p: [-0.1, 1.08, -0.83] })
+      .add(kugel(0.035, 6, 5), 0x1c1414, { p: [0.1, 1.08, -0.89] })
+      .add(kugel(0.035, 6, 5), 0x1c1414, { p: [-0.1, 1.08, -0.89] })
+      .add(kugel(0.045, 6, 5), 0xff9a9a, { p: [0, 0.94, -0.87], s: [1.2, 0.7, 0.6] });
+  },
+
+  maulwurf: (b) =>
+    b
+      .add(new THREE.SphereGeometry(0.62, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x8a5a36, { s: [1, 0.62, 1] })
+      .add(knubbel(0.14), 0x7a4e2e, { p: [0.5, 0.06, 0.3] })
+      .add(knubbel(0.11), 0x7a4e2e, { p: [-0.55, 0.05, -0.2] })
+      .add(kugel(0.25, 14, 10), 0x4a4350, { p: [0, 0.52, 0], s: [1, 1.1, 1] })
+      .add(kugel(0.075, 8, 6), 0xff9aa8, { p: [0, 0.52, 0.25] })
+      .add(kugel(0.03, 6, 5), 0xffffff, { p: [0.09, 0.62, 0.21] })
+      .add(kugel(0.03, 6, 5), 0xffffff, { p: [-0.09, 0.62, 0.21] })
+      .add(kugel(0.07, 8, 6), 0xff9aa8, { p: [0.24, 0.36, 0.14], s: [1, 0.5, 1.2] })
+      .add(kugel(0.07, 8, 6), 0xff9aa8, { p: [-0.24, 0.36, 0.14], s: [1, 0.5, 1.2] }),
+
+  rampe: (b) => {
+    const { w, l, h } = RAMPE;
+    const x = w / 2;
+    const z = l / 2;
+    const g = new THREE.BufferGeometry();
+    // Keil: steigt in Fahrtrichtung (-Z) an
+    const A = [-x, 0, z], B = [x, 0, z], C = [x, 0, -z], D = [-x, 0, -z], E = [x, h, -z], F = [-x, h, -z];
+    const tris = [A, B, E, A, E, F, /* hinten */ C, D, F, C, F, E, /* Seiten */ B, C, E, D, A, F];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat()), 3));
+    g.computeVertexNormals();
+    b.add(g, 0xffc93c);
+    const ang = Math.atan(h / l);
+    for (let i = 0; i < 3; i++) {
+      const t = 0.25 + i * 0.25;
+      b.add(new THREE.BoxGeometry(w * 0.7, 0.03, 0.28), 0xff6b5e, { p: [0, t * h + 0.02, z - t * l], r: [ang, 0, 0] });
+    }
+    return b;
+  },
+};
+
+const ART = {
+  stein: { r: 0.8, h: 0.85, halfW: 0.85, sink: 0.05, outline: 0.035 },
+  stamm: { r: 0.45, h: 0.62, halfW: 2.05, kippen: true, outline: 0.035 },
+  igel: { r: 0.42, h: 0.5, halfW: 0.5, outline: 0.025 },
+  schaf: { r: 0.75, h: 1.6, halfW: 0.8, outline: 0.035 },
+  maulwurf: { r: 0.55, h: 0.7, halfW: 0.6, sink: 0.04, outline: 0.03 },
+  pfuetze: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  rampe: { r: 0, h: 0, halfW: 0, kippen: true, outline: 0.035 },
+};
+
+const geoCache = {};
+function modell(kind) {
+  if (kind === 'pfuetze') {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0x79cdfc, transparent: true, opacity: 0.92 });
+    const hell = new THREE.MeshBasicMaterial({ color: 0xc4ecff, transparent: true, opacity: 0.9 });
+    const a = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mat);
+    a.rotation.x = -Math.PI / 2;
+    a.scale.set(1.5, 1.15, 1);
+    a.position.y = 0.085;
+    const b = new THREE.Mesh(new THREE.CircleGeometry(1, 16), hell);
+    b.rotation.x = -Math.PI / 2;
+    b.scale.set(0.55, 0.3, 1);
+    b.position.set(-0.4, 0.095, -0.3);
+    g.add(a, b);
+    return g;
+  }
+  if (!geoCache[kind]) geoCache[kind] = MODELLE[kind](new Builder()).geometry();
+  return outlined(geoCache[kind], vertexToon, { outline: ART[kind].outline });
+}
+
+// ---------- Stern ----------
+
+function sternGeo() {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.2 : 0.44;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 });
+  g.translate(0, 0, -0.05);
+  return g;
+}
+
+// ---------- Aufbau ----------
+
+export function buildObstacles(scene) {
+  const rng = mulberry32(20261206);
+  const group = new THREE.Group();
+  scene.add(group);
+  const list = [];
+  const stars = [];
+  const ramps = [];
+
+  function setCircles(o) {
+    if (o.kind === 'stamm') {
+      // Der Stamm liegt quer: fünf Kreise entlang seiner Länge
+      const ax = Math.cos(o.yaw);
+      const az = -Math.sin(o.yaw);
+      o.circles = [-1.6, -0.8, 0, 0.8, 1.6].map((t) => ({ x: o.x + ax * t, z: o.z + az * t, r: o.r }));
+    } else {
+      o.circles = [{ x: o.x, z: o.z, r: o.r }];
+    }
+  }
+
+  function add(kind, d, lat, yawPlus = 0) {
+    const art = ART[kind];
+    const p = posAt(d, lat);
+    const mesh = modell(kind);
+    mesh.rotation.order = 'YXZ';
+    mesh.position.set(p.x, base(-p.z) - (art.sink || 0), p.z);
+    mesh.rotation.y = p.yaw + yawPlus;
+    if (art.kippen) mesh.rotation.x = -Math.atan(slopeAt(d));
+    group.add(mesh);
+    const o = {
+      kind, d, lat, x: p.x, z: p.z, yaw: p.yaw, r: art.r, h: art.h, halfW: art.halfW,
+      mesh, active: true, fly: null, phase: rng() * 6.28, lat0: lat,
+      home: { pos: mesh.position.clone(), rot: mesh.rotation.clone() },
+    };
+    setCircles(o);
+    if (kind === 'rampe') ramps.push(o);
+    list.push(o);
+    return o;
+  }
+
+  const sGeo = sternGeo();
+  const sMat = toonMat(0xffd42a, { emissive: 0x6b4a00 });
+  function star(d, lat, h) {
+    const p = posAt(d, lat);
+    const mesh = outlined(sGeo, sMat, { outline: 0.03, shadow: false });
+    const y = base(-p.z) + h;
+    mesh.position.set(p.x, y, p.z);
+    group.add(mesh);
+    stars.push({ d, x: p.x, z: p.z, y, h, mesh, taken: false, phase: d * 0.4 });
+  }
+  function starLine(d, lat, n, gap = 3.2) {
+    for (let i = 0; i < n; i++) star(d + i * gap, lat, 0.85);
+  }
+  function starArc(d, lat, heights, gap) {
+    heights.forEach((h, i) => star(d + i * gap, lat, h));
+  }
+
+  // Hindernisse entlang der Strecke verteilen – gegen Ende dichter.
+  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'maulwurf', 'rampe'];
+  const gewicht = [3, 2.2, 2, 2, 2, 2, 1.6];
+  const summe = gewicht.reduce((a, b) => a + b, 0);
+  const rand = (a, b) => lerp(a, b, rng());
+  const seite = () => (rng() < 0.5 ? -1 : 1);
+  let d = 85;
+  let letzte = '';
+  while (d < LEN - 70) {
+    const fortschritt = d / LEN;
+    let kind;
+    do {
+      let x = rng() * summe;
+      kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || 'stein';
+    } while (kind === letzte);
+    if (kind === 'rampe') {
+      // Schanzen nur dort, wo der Weg einigermaßen geradeaus läuft
+      let best = d;
+      for (let t = d - 6; t <= d + 6; t += 1) if (Math.abs(dcx(t)) < Math.abs(dcx(best))) best = t;
+      if (Math.abs(dcx(best)) > 0.2 || d < 150) kind = 'stein';
+      else d = best;
+    }
+    letzte = kind;
+    let extra = 0;
+    const lat = rand(-1, 1) * (HALF_W - 1.0);
+    switch (kind) {
+      case 'stein':
+        add('stein', d, lat, rand(0, 6));
+        if (rng() < 0.3 + fortschritt * 0.3) add('stein', d + rand(-1, 1), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+        break;
+      case 'stamm': {
+        const s = seite();
+        add('stamm', d, s * 1.35, rand(-0.12, 0.12));
+        starArc(d - 4, s * 1.2, [1.4, 1.95, 1.4], 4); // Belohnung fürs Drüberspringen
+        break;
+      }
+      case 'igel':
+        add('igel', d, 0);
+        if (fortschritt > 0.45 && rng() < 0.5) add('igel', d + 5, 0);
+        break;
+      case 'schaf':
+        add('schaf', d, lat, Math.PI + rand(-0.6, 0.6));
+        if (rng() < 0.35 + fortschritt * 0.3) add('schaf', d + rand(1, 3), lat + (lat > 0 ? -1 : 1) * rand(3.0, 3.6), Math.PI + rand(-0.6, 0.6));
+        break;
+      case 'pfuetze':
+        add('pfuetze', d, lat * 0.8, rand(0, 3));
+        break;
+      case 'maulwurf': {
+        const s = seite();
+        add('maulwurf', d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (rng() < 0.6) add('maulwurf', d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (fortschritt > 0.5 && rng() < 0.5) add('maulwurf', d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        extra = 8;
+        break;
+      }
+      case 'rampe':
+        add('rampe', d, 0);
+        starArc(d + 6, 0, [2.1, 3.0, 3.2, 2.6, 1.6], 4.5);
+        extra = 22;
+        break;
+    }
+    const luecke = lerp(30, 19, fortschritt) + rng() * 10 + extra;
+    if (kind !== 'rampe' && rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
+    d += luecke;
+  }
+  starLine(20, 0, 5, 5); // die ersten Sterne zeigen den Weg
+  starLine(LEN - 45, 0, 6, 5);
+
+  // ---------- Laufzeit ----------
+
+  function reset() {
+    for (const o of list) {
+      o.active = true;
+      o.fly = null;
+      o.lat = o.lat0;
+      o.mesh.visible = true;
+      o.mesh.position.copy(o.home.pos);
+      o.mesh.rotation.copy(o.home.rot);
+      o.mesh.scale.setScalar(1);
+    }
+    for (const s of stars) {
+      s.taken = false;
+      s.mesh.visible = true;
+    }
+  }
+
+  function update(dt, t, playerD) {
+    for (const o of list) {
+      // Was weit weg oder schon vorbei ist, muss nicht gezeichnet werden
+      const nah = o.d - playerD > -25 && o.d - playerD < 260;
+      if (!o.fly && o.active) o.mesh.visible = nah;
+      if (o.fly) {
+        // Angerempelt: fliegt in hohem Bogen davon
+        const f = o.fly;
+        f.t += dt;
+        f.vy -= 22 * dt;
+        o.mesh.position.x += f.vx * dt;
+        o.mesh.position.y += f.vy * dt;
+        o.mesh.position.z += f.vz * dt;
+        o.mesh.rotation.x += f.spin * dt;
+        o.mesh.rotation.z += f.spin * 0.7 * dt;
+        if (f.t > 1.6) {
+          o.mesh.visible = false;
+          o.fly = null;
+        }
+        continue;
+      }
+      if (!o.active || Math.abs(o.d - playerD) > 160) continue;
+      if (o.kind === 'igel') {
+        // Der Igel wandert gemütlich über den Weg, hin und her
+        const w = t * 0.75 + o.phase;
+        o.lat = Math.sin(w) * (HALF_W - 0.8);
+        const p = posAt(o.d, o.lat);
+        o.x = p.x;
+        o.z = p.z;
+        o.mesh.position.set(p.x, base(-p.z) + Math.abs(Math.sin(t * 9 + o.phase)) * 0.04, p.z);
+        o.mesh.rotation.y = p.yaw + (Math.cos(w) > 0 ? -Math.PI / 2 : Math.PI / 2);
+        o.circles[0].x = p.x;
+        o.circles[0].z = p.z;
+      } else if (o.kind === 'maulwurf') {
+        o.mesh.scale.y = 1 + Math.sin(t * 3 + o.phase) * 0.06;
+      } else if (o.kind === 'schaf') {
+        o.mesh.position.y = o.home.pos.y + Math.max(0, Math.sin(t * 2 + o.phase) - 0.9) * 0.6;
+      }
+    }
+    for (const s of stars) {
+      if (s.taken) continue;
+      s.mesh.visible = s.d - playerD > -25 && s.d - playerD < 230;
+      if (!s.mesh.visible) continue;
+      s.mesh.rotation.y = t * 2.4 + s.phase;
+      s.mesh.position.y = s.y + Math.sin(t * 3 + s.phase) * 0.12;
+    }
+  }
+
+  /** Stößt ein Hindernis weg (dx, dz = Fahrtrichtung, v = Tempo). */
+  function kick(o, dx, dz, v) {
+    o.active = false;
+    const s = rng() < 0.5 ? -1 : 1;
+    o.fly = { t: 0, vx: dx * v * 0.5 + s * dz * 5, vy: 8 + rng() * 3, vz: dz * v * 0.5 - s * dx * 5, spin: (rng() < 0.5 ? -1 : 1) * (5 + rng() * 5) };
+  }
+
+  /** Steht hier eine Schanze? Liefert ihre Höhe an dieser Stelle. */
+  function rampFloor(x, z) {
+    for (const o of ramps) {
+      const dx = x - o.x;
+      const dz = z - o.z;
+      if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+      const cos = Math.cos(o.yaw);
+      const sin = Math.sin(o.yaw);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (Math.abs(lx) > RAMPE.w / 2 || Math.abs(lz) > RAMPE.l / 2) continue;
+      const p = (RAMPE.l / 2 - lz) / RAMPE.l;
+      return { p, h: p * RAMPE.h };
+    }
+    return null;
+  }
+
+  return { list, stars, reset, update, kick, rampFloor };
+}

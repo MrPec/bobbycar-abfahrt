@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Bennis Bergab-Flitzer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%AD%90%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="spiel"></canvas>
+
+    <div id="hud" hidden>
+      <div class="oben">
+        <div class="pille">⭐ <span id="sterne">0</span></div>
+        <div class="pille">⏱ <span id="zeit">0:00.0</span></div>
+        <div class="pille"><span id="tempo">0</span> km/h</div>
+      </div>
+      <div id="fortschritt">
+        <div id="fortschritt-balken"></div>
+        <div id="fortschritt-kind"></div>
+        <div class="fahne">🏁</div>
+      </div>
+      <div id="hinweis">Zurück auf den Weg – auf der Wiese bist du langsam!</div>
+    </div>
+
+    <div id="countdown"></div>
+
+    <div id="start" class="tafel">
+      <h1>Bennis<br />Bergab-Flitzer</h1>
+      <p class="unter">Die große Bobbycar-Abfahrt</p>
+      <div class="tasten">
+        <div><kbd>←</kbd><kbd>→</kbd> oder <kbd>A</kbd><kbd>D</kbd> lenken</div>
+        <div><kbd class="breit">Leertaste</kbd> springen</div>
+        <div><kbd>↑</kbd> anschieben · <kbd>↓</kbd> bremsen</div>
+        <div class="klein">Bleib auf dem Weg, weiche aus und sammle Sterne!</div>
+      </div>
+      <button id="btn-start">Los geht's!</button>
+      <p class="klein" id="bestzeit"></p>
+    </div>
+
+    <div id="ziel" class="tafel" hidden>
+      <h2>Geschafft!</h2>
+      <div id="bewertung"></div>
+      <table>
+        <tr><td>Zeit</td><td id="z-zeit"></td></tr>
+        <tr><td>Sterne</td><td id="z-sterne"></td></tr>
+        <tr><td>Rempler</td><td id="z-rempler"></td></tr>
+      </table>
+      <p class="klein" id="z-best"></p>
+      <button id="btn-nochmal">Nochmal!</button>
+    </div>
+
+    <div id="pause" class="tafel" hidden>
+      <h2>Pause</h2>
+      <button id="btn-weiter">Weiter</button>
+    </div>
+
+    <div id="ecke"><kbd>P</kbd> Pause · <kbd>M</kbd> Ton · <kbd>R</kbd> Neustart</div>
+
+    <div id="touch">
+      <button id="t-links">◀</button>
+      <button id="t-rechts">▶</button>
+      <button id="t-sprung">Hüpf!</button>
+    </div>
+
+    <pre id="fehler" hidden></pre>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

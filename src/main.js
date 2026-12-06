@@ -1,0 +1,592 @@
+// Bennis Bergab-Flitzer – Spielablauf, Fahrphysik, Kamera und Anzeige.
+
+import * as THREE from 'three';
+import { LEN, HALF_W, base, height, frame, slopeAt } from './bahn.js';
+import { buildWorld, himmelTex, HIMMEL_UNTEN } from './welt.js';
+import { buildObstacles, RAMPE } from './hindernisse.js';
+import { buildFigur } from './figur.js';
+import { Partikel } from './partikel.js';
+import { input, initInput } from './eingabe.js';
+import * as ton from './ton.js';
+import { clamp, damp } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+
+// Zum Ausprobieren: ?auto lässt Benni selbst fahren, ?ff=20 spult 20 Sekunden vor.
+const params = new URLSearchParams(location.search);
+const AUTO = params.has('auto');
+const FF = parseFloat(params.get('ff') || '0');
+addEventListener('error', (e) => {
+  $('fehler').hidden = false;
+  $('fehler').textContent += `${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})\n`;
+});
+
+// ---------- Fahrgefühl: hier lässt sich das Spiel abstimmen ----------
+const FAHR = {
+  hangkraft: 37.5, // Beschleunigung je Gefälle
+  luft: 0.008, // Luftwiderstand (wächst mit dem Quadrat des Tempos)
+  rollWeg: 0.02, // Rollwiderstand auf dem festen Weg
+  rollWiese: 0.55, // … und auf der Wiese: dort wird man deutlich langsamer
+  wieseMin: 5, // so schnell rollt es auf der Wiese mindestens (m/s)
+  lenken: 1.7, // Drehrate beim Lenken (rad/s)
+  ausrichten: 2.2, // wie schnell sich das Auto ohne Lenken wieder am Weg ausrichtet
+  sprung: 7.8, // Absprunggeschwindigkeit
+  schwerkraft: 21,
+  schieben: 5,
+  bremsen: 10,
+  radius: 0.55,
+};
+
+// ---------- Szene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('spiel'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+scene.background = himmelTex();
+scene.fog = new THREE.Fog(HIMMEL_UNTEN, 90, 400);
+
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 3000);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9e29a, 1.9));
+const sonne = new THREE.DirectionalLight(0xfff1d6, 1.9);
+sonne.castShadow = true;
+sonne.shadow.mapSize.set(2048, 2048);
+Object.assign(sonne.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 300 });
+sonne.shadow.bias = -0.0006;
+sonne.shadow.normalBias = 0.05;
+scene.add(sonne, sonne.target);
+
+const welt = buildWorld(scene);
+const hind = buildObstacles(scene);
+const figur = buildFigur();
+scene.add(figur.root);
+const partikel = new Partikel(scene);
+
+// Runder Schatten am Boden – daran sieht man beim Springen, wo Benni landet
+const schatten = new THREE.Mesh(
+  new THREE.CircleGeometry(0.8, 24),
+  new THREE.MeshBasicMaterial({ color: 0x2a1a12, transparent: true, opacity: 0.3, depthWrite: false }),
+);
+schatten.rotation.order = 'YXZ';
+scene.add(schatten);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- Zustand ----------
+const pl = {};
+let state = 'menu'; // menu | countdown | run | finish | pause
+let vorPause = 'run';
+let t = 0;
+let zeit = 0;
+let sterne = 0;
+let rempler = 0;
+let cd = 0;
+let cdText = '';
+let zielT = 0;
+let sternSerie = 0;
+let sternSerieT = 0;
+let wackeln = 0;
+let schiebt = false;
+
+const BEST_KEY = 'bergabflitzer.bestzeit';
+const bestzeit = () => parseFloat(localStorage.getItem(BEST_KEY) || '0');
+
+function reset() {
+  Object.assign(pl, {
+    x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
+    steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0,
+  });
+  zeit = sterne = rempler = 0;
+  sternSerie = 0;
+  hind.reset();
+}
+
+const fmtZeit = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+
+function zeigeMenu() {
+  state = 'menu';
+  reset();
+  $('start').hidden = false;
+  $('ziel').hidden = true;
+  $('pause').hidden = true;
+  $('hud').hidden = true;
+  $('countdown').textContent = '';
+  const b = bestzeit();
+  $('bestzeit').textContent = b ? `Bestzeit: ${fmtZeit(b)}` : '';
+  ton.musik(false);
+}
+
+function starte() {
+  if (state !== 'menu' && state !== 'finish') return;
+  ton.start();
+  reset();
+  state = 'countdown';
+  cd = 3.2;
+  cdText = '';
+  $('start').hidden = true;
+  $('ziel').hidden = true;
+  $('hud').hidden = false;
+  document.activeElement?.blur();
+}
+
+function imZiel() {
+  state = 'finish';
+  zielT = 0;
+  ton.musik(false);
+  ton.sfx.fanfare();
+  const farben = [0xff5d73, 0xffd23a, 0x4fc3ff, 0x8be36b, 0xffffff, 0xc9a7ff];
+  for (const s of [-1, 1])
+    partikel.burst(70, pl.x + s * 3.5, pl.y + 4, pl.z - 2, 7, 9, { colors: farben, size: 0.16, life: 2.4, g: 7, drag: 1.2 });
+
+  const anteil = sterne / hind.stars.length;
+  const note = zeit <= 80 && anteil >= 0.6 ? 3 : zeit <= 100 || anteil >= 0.4 ? 2 : 1;
+  $('bewertung').innerHTML = '★'.repeat(note) + `<span class="leer">${'★'.repeat(3 - note)}</span>`;
+  $('z-zeit').textContent = fmtZeit(zeit);
+  $('z-sterne').textContent = `${sterne} von ${hind.stars.length}`;
+  $('z-rempler').textContent = rempler === 0 ? 'keiner – super!' : String(rempler);
+  const alt = bestzeit();
+  if (!alt || zeit < alt) {
+    localStorage.setItem(BEST_KEY, zeit.toFixed(2));
+    $('z-best').textContent = alt ? `Neue Bestzeit! (vorher ${fmtZeit(alt)})` : 'Deine erste Bestzeit!';
+  } else {
+    $('z-best').textContent = `Bestzeit: ${fmtZeit(alt)}`;
+  }
+}
+
+function pause(an) {
+  if (an && (state === 'run' || state === 'countdown')) {
+    vorPause = state;
+    state = 'pause';
+    $('pause').hidden = false;
+    ton.rollen(0, true, false);
+    ton.musik(false);
+  } else if (!an && state === 'pause') {
+    state = vorPause;
+    $('pause').hidden = true;
+    if (state === 'run') ton.musik(true);
+  }
+}
+
+initInput((code) => {
+  if (code === 'jump' || code === 'Enter' || code === 'NumpadEnter') starte();
+  else if (code === 'KeyP' || code === 'Escape') pause(state !== 'pause');
+  else if (code === 'KeyM') ton.toggleMute();
+  else if (code === 'KeyR' && state !== 'menu') {
+    $('pause').hidden = true;
+    state = 'finish';
+    starte();
+  }
+});
+$('btn-start').addEventListener('click', starte);
+$('btn-nochmal').addEventListener('click', starte);
+$('btn-weiter').addEventListener('click', () => pause(false));
+document.addEventListener('visibilitychange', () => document.hidden && pause(true));
+
+// ---------- Selbstfahrer (nur zum Testen und Vorführen) ----------
+function autopilot(d, pathAng, perp) {
+  let ziel = 0;
+  let bestWert = -1e9;
+  let sprung = false;
+  for (const kand of [-2.3, -1.15, 0, 1.15, 2.3]) {
+    let frei = 3;
+    for (const o of hind.list) {
+      if (!o.active || o.kind === 'rampe') continue;
+      const dd = o.d - d;
+      if (dd < -1 || dd > 34) continue;
+      frei = Math.min(frei, Math.abs(kand - o.lat) - o.halfW - 0.5);
+    }
+    const wert = Math.min(frei, 1.2) * 3 - Math.abs(kand - perp) * 0.25 - Math.abs(kand) * 0.1;
+    if (wert > bestWert) {
+      bestWert = wert;
+      ziel = kand;
+    }
+  }
+  for (const o of hind.list) {
+    if (!o.active || o.kind === 'rampe') continue;
+    const dd = o.d - d;
+    if (dd > 0 && dd < 2 + pl.speed * 0.2 && Math.abs(perp - o.lat) < o.halfW + 0.7 && o.h < 1) sprung = true;
+  }
+  const wunsch = pathAng + clamp((ziel - perp) * 0.22, -0.55, 0.55);
+  return { st: clamp((wunsch - pl.heading) * 5, -1, 1), sprung };
+}
+
+// ---------- Fahren ----------
+function fahre(dt, steuerbar) {
+  let d = -pl.z;
+  let f = frame(d);
+  const pathAng = Math.atan(f.s);
+  let perp = (pl.x - f.c) * f.n;
+  const aufWeg = Math.abs(perp) < HALF_W + 0.2;
+
+  // Eingaben
+  let st = 0;
+  let schieben = false;
+  let bremsen = false;
+  let sprung = false;
+  if (!steuerbar) {
+    // Im Ziel rollt Benni von selbst aus
+    st = clamp((pathAng + clamp(-perp * 0.2, -0.4, 0.4) - pl.heading) * 4, -1, 1);
+    bremsen = true;
+  } else if (AUTO) {
+    ({ st, sprung } = autopilot(d, pathAng, perp));
+  } else {
+    st = input.steer;
+    schieben = input.up;
+    bremsen = input.down;
+    sprung = input.jumpBuf > 0;
+  }
+  input.jumpBuf = Math.max(0, input.jumpBuf - dt);
+  schiebt = schieben && pl.speed < 14;
+
+  // Lenken – in der Luft nur noch halb so stark
+  pl.steer = damp(pl.steer, st, 10, dt);
+  const dreh = FAHR.lenken * (pl.grounded ? 1 : 0.5) * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1));
+  pl.heading += pl.steer * dreh * dt;
+  if (Math.abs(st) < 0.1 && pl.grounded) pl.heading = damp(pl.heading, pathAng, FAHR.ausrichten, dt);
+  pl.heading = clamp(pl.heading, pathAng - 1.0, pathAng + 1.0);
+
+  // Tempo: der Hang zieht, Luft und Untergrund bremsen
+  const gefaelle = slopeAt(d) * Math.cos(pl.heading);
+  let acc = FAHR.hangkraft * gefaelle - FAHR.luft * pl.speed * pl.speed;
+  acc -= (pl.grounded && !aufWeg ? FAHR.rollWiese : FAHR.rollWeg) * pl.speed;
+  if (pl.grounded && !aufWeg) acc += Math.max(0, FAHR.wieseMin - pl.speed) * 1.2; // ganz stehen bleibt man nie
+  if (schiebt && pl.grounded) acc += FAHR.schieben;
+  if (bremsen) acc -= steuerbar ? FAHR.bremsen : 14;
+  pl.speed = Math.max(0, pl.speed + acc * dt);
+
+  const dirX = Math.sin(pl.heading);
+  const dirZ = -Math.cos(pl.heading);
+  pl.x += dirX * pl.speed * dt;
+  pl.z += dirZ * pl.speed * dt;
+
+  // Weiter als bis zum Talhang geht es nicht
+  d = -pl.z;
+  f = frame(d);
+  pl.x = clamp(pl.x, f.c - 44, f.c + 44);
+  perp = (pl.x - f.c) * f.n;
+  pl.y = height(pl.x, pl.z);
+
+  // Springen, Schanzen, Landen
+  const rf = hind.rampFloor(pl.x, pl.z);
+  if (pl.grounded) {
+    if (rf) {
+      pl.hop = rf.h;
+      pl.rampe = rf;
+    } else if (pl.rampe && pl.rampe.p > 0.55) {
+      pl.grounded = false; // über die Kante der Schanze hinaus
+      pl.vhop = clamp(pl.speed * 0.3 + 3, 6.5, 12.5);
+      pl.rampe = null;
+      ton.sfx.schanze();
+    } else {
+      pl.hop = 0;
+      pl.rampe = null;
+    }
+    if (pl.grounded && sprung) {
+      pl.grounded = false;
+      pl.vhop = FAHR.sprung;
+      pl.rampe = null;
+      input.jumpBuf = 0;
+      ton.sfx.sprung();
+    }
+  } else {
+    pl.vhop -= FAHR.schwerkraft * dt;
+    pl.hop += pl.vhop * dt;
+    const boden = rf ? rf.h : 0;
+    if (pl.hop <= boden && pl.vhop <= 0) {
+      pl.squash = clamp(-pl.vhop / 12, 0.25, 1);
+      pl.hop = boden;
+      pl.vhop = 0;
+      pl.grounded = true;
+      ton.sfx.landung();
+      partikel.burst(8, pl.x, pl.y + 0.15, pl.z, 3, 1.5, { color: aufWeg ? 0xe6cf9c : 0x8fd672, size: 0.14, life: 0.45, g: 3 });
+    }
+  }
+
+  // Hindernisse
+  for (const o of hind.list) {
+    if (!o.active || Math.abs(o.d - d) > 8 || o.kind === 'rampe') continue;
+    if (o.kind === 'pfuetze') {
+      if (pl.grounded && pl.pfuetzeT <= 0 && Math.hypot(pl.x - o.x, pl.z - o.z) < o.r) {
+        pl.pfuetzeT = 0.8;
+        pl.speed *= 0.78;
+        ton.sfx.platsch();
+        partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.13, life: 0.7, g: 16 });
+      }
+      continue;
+    }
+    if (pl.hop > o.h) continue;
+    for (const c of o.circles) {
+      const dx = pl.x - c.x;
+      const dz = pl.z - c.z;
+      const rr = c.r + FAHR.radius;
+      if (dx * dx + dz * dz < rr * rr) {
+        rempeln(o, dirX, dirZ);
+        break;
+      }
+    }
+  }
+
+  // Bäume neben dem Weg sind fest: abprallen
+  if (Math.abs(perp) > HALF_W + 2) {
+    for (const b of welt.treesNear(d)) {
+      const dx = pl.x - b.x;
+      const dz = pl.z - b.z;
+      const rr = b.r + FAHR.radius;
+      const dist2 = dx * dx + dz * dz;
+      if (dist2 < rr * rr) {
+        const dist = Math.sqrt(dist2) || 0.01;
+        pl.x = b.x + (dx / dist) * rr;
+        pl.z = b.z + (dz / dist) * rr;
+        if (pl.speed > 4 && pl.baumT <= 0) {
+          pl.bumpT = 1;
+          wackeln = 0.4;
+          ton.sfx.rempler('baum');
+          pl.baumT = 0.6;
+        }
+        pl.speed = Math.min(pl.speed, 2.5);
+      }
+    }
+  }
+
+  // Sterne
+  sternSerieT -= dt;
+  for (const s of hind.stars) {
+    if (s.taken || Math.abs(s.d - d) > 3) continue;
+    if (Math.hypot(pl.x - s.x, pl.z - s.z) < 1.35 && Math.abs(s.h - (pl.hop + 0.7)) < 1.4) {
+      s.taken = true;
+      s.mesh.visible = false;
+      sterne++;
+      sternSerie = sternSerieT > 0 ? sternSerie + 1 : 0;
+      sternSerieT = 1.2;
+      ton.sfx.stern(sternSerie);
+      partikel.burst(9, s.x, s.mesh.position.y, s.z, 3.5, 3, { colors: [0xffd42a, 0xfff3a0, 0xffffff], size: 0.06, life: 0.45, g: 6 });
+    }
+  }
+
+  // Staub und Grasbüschel
+  pl.staubT -= dt;
+  if (pl.grounded && pl.staubT <= 0 && pl.speed > 4) {
+    pl.staubT = aufWeg ? 0.09 : 0.035;
+    const hx = pl.x - dirX * 0.6 + (Math.random() - 0.5) * 0.8;
+    const hz = pl.z - dirZ * 0.6 + (Math.random() - 0.5) * 0.8;
+    partikel.spawn(hx, pl.y + 0.1, hz, (Math.random() - 0.5) * 2, 1.2 + Math.random() * (aufWeg ? 1 : 2.5), (Math.random() - 0.5) * 2, {
+      color: aufWeg ? 0xe6cf9c : Math.random() < 0.7 ? 0x7ccf5c : 0x9b6b43,
+      size: aufWeg ? 0.1 : 0.12,
+      life: 0.5,
+      g: aufWeg ? 2 : 9,
+    });
+  }
+
+  // Zeitgeber
+  pl.bumpT = Math.max(0, pl.bumpT - dt * 1.6);
+  pl.invuln = Math.max(0, pl.invuln - dt);
+  pl.squash = Math.max(0, pl.squash - dt * 5);
+  pl.pfuetzeT -= dt;
+  pl.baumT -= dt;
+  pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
+
+  ton.rollen(pl.speed, aufWeg, pl.grounded);
+  if (steuerbar && d >= LEN) imZiel();
+}
+
+function rempeln(o, dirX, dirZ) {
+  hind.kick(o, dirX, dirZ, pl.speed);
+  if (pl.invuln > 0) return;
+  pl.speed *= 0.35;
+  pl.bumpT = 1;
+  pl.invuln = 1.2;
+  rempler++;
+  wackeln = 0.55;
+  ton.sfx.rempler(o.kind);
+  partikel.burst(14, o.x, pl.y + 0.6, o.z, 5, 5, { colors: [0xffffff, 0xffd42a, 0xff6b5e], size: 0.13, life: 0.6, g: 10 });
+}
+
+// ---------- Kamera ----------
+const camPos = new THREE.Vector3(0, 5, 10);
+const camLook = new THREE.Vector3();
+const _ziel = new THREE.Vector3();
+const _blick = new THREE.Vector3();
+let camYaw = 0;
+let camDa = false;
+
+function kamera(dt) {
+  const jubel = state === 'finish' && zielT > 1.1;
+  const menu = state === 'menu' || jubel;
+  let fov = 50;
+  let rate = 3;
+  if (menu) {
+    // Vor dem Start und im Ziel schaut die Kamera Benni von vorne an
+    // … und rückt ihn zur Seite, neben die Tafel
+    const a = (jubel ? -0.5 : 0.5) + Math.sin(t * 0.35) * 0.4;
+    const sx = Math.sin(a);
+    const sz = -Math.cos(a);
+    const seit = innerWidth > innerHeight ? (jubel ? 1.5 : -1.5) : 0;
+    _ziel.set(pl.x + sx * 4.4 + sz * seit, pl.y + 1.7, pl.z + sz * 4.4 - sx * seit);
+    _blick.set(pl.x + sz * seit, pl.y + 0.95, pl.z - sx * seit);
+  } else {
+    const pathAng = Math.atan(frame(-pl.z).s);
+    camYaw = damp(camYaw, pl.heading * 0.55 + pathAng * 0.2, 5, dt);
+    const bx = -Math.sin(camYaw);
+    const bz = Math.cos(camYaw);
+    const dist = 5.2 + pl.speed * 0.03;
+    const tx = pl.x + bx * dist;
+    const tz = pl.z + bz * dist;
+    const ty = Math.max(pl.y + 2.7 + pl.hop * 0.45, height(tx, tz) + 1.5);
+    _ziel.set(tx, ty, tz);
+    // Die Kamera zieht weich nach; ein Vorhalt gleicht aus, dass sie sonst bei Tempo zu weit zurückfällt
+    const vor = (pl.speed / 9) * 0.7;
+    _ziel.x += Math.sin(pl.heading) * vor;
+    _ziel.z -= Math.cos(pl.heading) * vor;
+    const vx = pl.x - bx * 8;
+    const vz = pl.z - bz * 8;
+    _blick.set(vx, height(vx, vz) + 1.0 + pl.hop * 0.3, vz);
+    fov = 58 + pl.speed * 0.36;
+    rate = state === 'countdown' ? 2.5 : 9;
+  }
+  if (!camDa) {
+    camPos.copy(_ziel);
+    camLook.copy(_blick);
+    camDa = true;
+  }
+  const k = 1 - Math.exp(-rate * dt);
+  camPos.lerp(_ziel, k);
+  camLook.lerp(_blick, 1 - Math.exp(-(menu ? 3 : 12) * dt));
+  camera.position.copy(camPos);
+  if (wackeln > 0) {
+    camera.position.x += (Math.random() - 0.5) * wackeln;
+    camera.position.y += (Math.random() - 0.5) * wackeln;
+    wackeln = Math.max(0, wackeln - dt * 1.6);
+  }
+  camera.lookAt(camLook);
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov = damp(camera.fov, fov, 4, dt);
+    camera.updateProjectionMatrix();
+  }
+}
+
+// ---------- Ein Zeitschritt ----------
+function schritt(dt) {
+  t += dt;
+
+  if (state === 'countdown') {
+    cd -= dt;
+    input.jumpBuf = 0;
+    const txt = cd > 2.2 ? '' : cd > 1.5 ? '3' : cd > 0.8 ? '2' : cd > 0.1 ? '1' : 'Los!';
+    if (txt !== cdText) {
+      cdText = txt;
+      const el = $('countdown');
+      el.textContent = txt;
+      el.classList.remove('plopp');
+      void el.offsetWidth;
+      el.classList.add('plopp');
+      if (txt) ton.sfx.piep(txt === 'Los!');
+    }
+    if (cd <= 0.1) {
+      state = 'run';
+      ton.musik(true);
+    }
+  } else if (state === 'run') {
+    zeit += dt;
+    if (cdText && zeit > 0.9) {
+      cdText = '';
+      $('countdown').textContent = '';
+    }
+    fahre(dt, true);
+  } else if (state === 'finish') {
+    zielT += dt;
+    fahre(dt, false);
+    if (zielT > 1.6 && $('ziel').hidden) {
+      $('ziel').hidden = false;
+      $('hud').hidden = true;
+    }
+  }
+
+  const d = -pl.z;
+  hind.update(dt, t, d);
+  partikel.update(dt);
+
+  // Figur hinstellen
+  const r = figur.root;
+  r.position.set(pl.x, pl.y + pl.hop, pl.z);
+  r.rotation.y = -pl.heading;
+  let nick = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
+  if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
+  else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);
+  r.rotation.x = damp(r.rotation.x, nick, 14, dt);
+  r.rotation.z = -pl.steer * 0.07;
+  figur.update(dt, {
+    t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
+    squash: pl.squash, invuln: pl.invuln, push: schiebt, jubel: state === 'finish',
+  });
+
+  const flach = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
+  schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
+  schatten.rotation.set(flach - Math.PI / 2, -pl.heading, 0);
+  const sk = 1 / (1 + pl.hop * 0.35);
+  schatten.scale.set(sk, sk * 1.25, 1);
+  schatten.material.opacity = 0.32 * sk;
+
+  // Sonne und Schatten wandern in Sprüngen mit, damit die Schattenkanten nicht flimmern
+  const gx = Math.round(pl.x / 10) * 10;
+  const gz = Math.round((pl.z - 40) / 10) * 10;
+  const gy = base(-gz);
+  sonne.target.position.set(gx, gy, gz);
+  sonne.position.set(gx - 50, gy + 120, gz + 40);
+
+  welt.update(d, pl.x, pl.y, pl.z);
+  kamera(dt);
+}
+
+function anzeige() {
+  if (state === 'menu') return;
+  $('sterne').textContent = sterne;
+  $('zeit').textContent = fmtZeit(zeit);
+  $('tempo').textContent = Math.round(pl.speed * 2.2);
+  const p = clamp(-pl.z / LEN, 0, 1) * 100;
+  $('fortschritt-balken').style.height = p + '%';
+  $('fortschritt-kind').style.top = p + '%';
+  $('hinweis').classList.toggle('an', state === 'run' && pl.wieseT > 0.5);
+}
+
+// ---------- Los ----------
+zeigeMenu();
+if (AUTO || FF) {
+  starte();
+  cd = 0.11;
+}
+for (let i = 0; i < FF * 60; i++) schritt(1 / 60);
+
+let zuletzt = performance.now();
+function bild(jetzt) {
+  const dt = clamp((jetzt - zuletzt) / 1000, 0, 0.05); // nie rückwärts, nie zu große Sprünge
+  zuletzt = jetzt;
+  if (state !== 'pause') schritt(dt);
+  anzeige();
+  renderer.render(scene, camera);
+  requestAnimationFrame(bild);
+}
+requestAnimationFrame(bild);
+
+window.__spiel = {
+  pl, hind, camera, figur, renderer,
+  /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
+  setze(d, lat = 0) {
+    const f = frame(d);
+    Object.assign(pl, { x: f.c + lat, z: -d, speed: 0, heading: Math.atan(f.s), hop: 0, vhop: 0, grounded: true });
+    camDa = false;
+    state = 'run';
+    for (let i = 0; i < 3; i++) schritt(0);
+    camDa = false;
+    kamera(0);
+    state = 'pause';
+    renderer.render(scene, camera);
+  }, get state() { return state; }, get zeit() { return zeit; },
+  get stand() { return { zeit, sterne, rempler, von: hind.stars.length }; },
+};
