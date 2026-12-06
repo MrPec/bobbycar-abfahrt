@@ -128,9 +128,16 @@ export const sfx = {
     if (kind === 'schaf') maeh();
     else if (kind === 'igel' || kind === 'maulwurf') ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
   },
-  platsch: () => {
-    rausch(0.35, 1400, 0.4);
-    ton(500, 180, 0.2, { vol: 0.1 });
+  platsch: (matsch) => {
+    rausch(0.35, matsch ? 500 : 1400, 0.4);
+    ton(matsch ? 220 : 500, matsch ? 90 : 180, 0.2, { vol: 0.1 });
+  },
+  rutsch: () => {
+    // Pfeifen, das auf und ab eiert
+    ton(900, 500, 0.3, { vol: 0.12 });
+    ton(600, 1000, 0.3, { vol: 0.12, delay: 0.3 });
+    ton(950, 420, 0.5, { vol: 0.12, delay: 0.6 });
+    rausch(0.9, 2600, 0.12);
   },
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {

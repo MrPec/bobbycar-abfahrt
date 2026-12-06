@@ -111,24 +111,37 @@ const ART = {
   schaf: { r: 0.75, h: 1.6, halfW: 0.8, outline: 0.035 },
   maulwurf: { r: 0.55, h: 0.7, halfW: 0.6, sink: 0.04, outline: 0.03 },
   pfuetze: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  oel: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  matsch: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
   rampe: { r: 0, h: 0, halfW: 0, kippen: true, outline: 0.035 },
+};
+
+/** Flache Lachen: Man kann drüberspringen. Farben: Grund, zwei Glanzflecken. */
+export const LACHEN = {
+  pfuetze: [0x79cdfc, 0xc4ecff, 0xa6e0ff], // Wasser: bremst ein wenig
+  oel: [0x2b2b33, 0x9a6bff, 0x3fd6c8], // Öl: das Auto schlingert
+  matsch: [0x6b4226, 0xa87850, 0x8d5e38], // Matsch: bremst kräftig
 };
 
 const geoCache = {};
 function modell(kind) {
-  if (kind === 'pfuetze') {
+  if (LACHEN[kind]) {
+    // Flache Lache auf dem Weg: Grundfläche plus zwei Glanzflecken
+    const [grund, glanz1, glanz2] = LACHEN[kind];
     const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x79cdfc, transparent: true, opacity: 0.92 });
-    const hell = new THREE.MeshBasicMaterial({ color: 0xc4ecff, transparent: true, opacity: 0.9 });
-    const a = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mat);
-    a.rotation.x = -Math.PI / 2;
-    a.scale.set(1.5, 1.15, 1);
-    a.position.y = 0.085;
-    const b = new THREE.Mesh(new THREE.CircleGeometry(1, 16), hell);
-    b.rotation.x = -Math.PI / 2;
-    b.scale.set(0.55, 0.3, 1);
-    b.position.set(-0.4, 0.095, -0.3);
-    g.add(a, b);
+    const fleck = (farbe, sx, sz, x, z, y, deckkraft) => {
+      const m = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 24),
+        new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: deckkraft }),
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.scale.set(sx, sz, 1);
+      m.position.set(x, y, z);
+      g.add(m);
+    };
+    fleck(grund, 1.5, 1.15, 0, 0, 0.085, 0.93);
+    fleck(glanz1, 0.55, 0.3, -0.4, -0.3, 0.095, 0.9);
+    fleck(glanz2, 0.4, 0.22, 0.45, 0.35, 0.095, 0.9);
     return g;
   }
   if (!geoCache[kind]) geoCache[kind] = MODELLE[kind](new Builder()).geometry();
@@ -212,8 +225,8 @@ export function buildObstacles(scene) {
   }
 
   // Hindernisse entlang der Strecke verteilen – gegen Ende dichter.
-  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'maulwurf', 'rampe'];
-  const gewicht = [3, 2.2, 2, 2, 2, 2, 1.6];
+  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'oel', 'matsch', 'maulwurf', 'rampe'];
+  const gewicht = [2.6, 2.4, 2, 2, 2, 3.2, 1.5, 2, 1.6];
   const summe = gewicht.reduce((a, b) => a + b, 0);
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
@@ -256,7 +269,11 @@ export function buildObstacles(scene) {
         if (rng() < 0.35 + fortschritt * 0.3) add('schaf', d + rand(1, 3), lat + (lat > 0 ? -1 : 1) * rand(3.0, 3.6), Math.PI + rand(-0.6, 0.6));
         break;
       case 'pfuetze':
-        add('pfuetze', d, lat * 0.8, rand(0, 3));
+      case 'oel':
+      case 'matsch':
+        add(kind, d, lat * 0.8, rand(0, 3));
+        // Manchmal liegt gleich daneben noch eine – dann hilft nur Springen
+        if (kind !== 'matsch' && rng() < 0.25 + fortschritt * 0.35) add(kind, d + rand(-0.5, 0.5), lat * 0.8 + (lat > 0 ? -1 : 1) * 2.9, rand(0, 3));
         break;
       case 'maulwurf': {
         const s = seite();

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LEN, HALF_W, base, height, frame, slopeAt } from './bahn.js';
 import { buildWorld, himmelTex, HIMMEL_UNTEN } from './welt.js';
-import { buildObstacles, RAMPE } from './hindernisse.js';
+import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
 import { buildFigur } from './figur.js';
 import { Partikel } from './partikel.js';
 import { input, initInput } from './eingabe.js';
@@ -28,6 +28,9 @@ const FAHR = {
   rollWeg: 0.02, // Rollwiderstand auf dem festen Weg
   rollWiese: 0.55, // … und auf der Wiese: dort wird man deutlich langsamer
   wieseMin: 5, // so schnell rollt es auf der Wiese mindestens (m/s)
+  schlingerDauer: 1.5, // Sekunden Schlingern nach einem Ölfleck
+  schlingerStark: 2.3, // wie heftig das Auto dabei pendelt (rad/s)
+  schlingerTakt: 8.5,
   lenken: 1.7, // Drehrate beim Lenken (rad/s)
   ausrichten: 2.2, // wie schnell sich das Auto ohne Lenken wieder am Weg ausrichtet
   sprung: 7.8, // Absprunggeschwindigkeit
@@ -101,7 +104,7 @@ const bestzeit = () => parseFloat(localStorage.getItem(BEST_KEY) || '0');
 function reset() {
   Object.assign(pl, {
     x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
-    steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0,
+    steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
   });
   zeit = sterne = rempler = 0;
   sternSerie = 0;
@@ -248,8 +251,14 @@ function fahre(dt, steuerbar) {
   // Lenken – in der Luft nur noch halb so stark
   pl.steer = damp(pl.steer, st, 10, dt);
   const dreh = FAHR.lenken * (pl.grounded ? 1 : 0.5) * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1));
-  pl.heading += pl.steer * dreh * dt;
-  if (Math.abs(st) < 0.1 && pl.grounded) pl.heading = damp(pl.heading, pathAng, FAHR.ausrichten, dt);
+  if (pl.schlingerT > 0) {
+    // Auf Öl: das Auto pendelt hin und her und lässt sich kaum lenken
+    const k = Math.min(1, pl.schlingerT / 0.4);
+    pl.heading += (pl.steer * dreh * 0.3 + Math.sin(pl.schlingerT * FAHR.schlingerTakt) * FAHR.schlingerStark * k) * dt;
+  } else {
+    pl.heading += pl.steer * dreh * dt;
+    if (Math.abs(st) < 0.1 && pl.grounded) pl.heading = damp(pl.heading, pathAng, FAHR.ausrichten, dt);
+  }
   pl.heading = clamp(pl.heading, pathAng - 1.0, pathAng + 1.0);
 
   // Tempo: der Hang zieht, Luft und Untergrund bremsen
@@ -312,12 +321,28 @@ function fahre(dt, steuerbar) {
   // Hindernisse
   for (const o of hind.list) {
     if (!o.active || Math.abs(o.d - d) > 8 || o.kind === 'rampe') continue;
-    if (o.kind === 'pfuetze') {
+    if (LACHEN[o.kind]) {
+      // Wasser, Öl, Matsch: nur wer am Boden hindurchfährt, bekommt es ab – drüberspringen hilft
       if (pl.grounded && pl.pfuetzeT <= 0 && Math.hypot(pl.x - o.x, pl.z - o.z) < o.r) {
         pl.pfuetzeT = 0.8;
-        pl.speed *= 0.78;
-        ton.sfx.platsch();
-        partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.13, life: 0.7, g: 16 });
+        const spritzer = { size: 0.13, life: 0.7, g: 16 };
+        if (o.kind === 'oel') {
+          pl.schlingerT = FAHR.schlingerDauer;
+          pl.speed *= 0.92;
+          ton.sfx.rutsch();
+          rufe('Huiii – rutschig!');
+          partikel.burst(12, pl.x, pl.y + 0.2, pl.z, 3, 3, { ...spritzer, colors: [0x2b2b33, 0x9a6bff, 0x3fd6c8] });
+        } else if (o.kind === 'matsch') {
+          pl.speed *= 0.5;
+          ton.sfx.platsch(true);
+          rufe('Matsch!');
+          partikel.burst(26, pl.x, pl.y + 0.2, pl.z, 4, 6, { ...spritzer, colors: [0x7a4e2e, 0x9b6b43, 0x5e3b22] });
+        } else {
+          pl.speed *= 0.78;
+          ton.sfx.platsch();
+          rufe('Platsch!');
+          partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, { ...spritzer, colors: [0x79cdfc, 0xc4ecff, 0xffffff] });
+        }
       }
       continue;
     }
@@ -389,11 +414,21 @@ function fahre(dt, steuerbar) {
   pl.invuln = Math.max(0, pl.invuln - dt);
   pl.squash = Math.max(0, pl.squash - dt * 5);
   pl.pfuetzeT -= dt;
+  pl.schlingerT = Math.max(0, pl.schlingerT - dt);
   pl.baumT -= dt;
   pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
 
   ton.rollen(pl.speed, aufWeg, pl.grounded);
   if (steuerbar && d >= LEN) imZiel();
+}
+
+/** Kurzer Ausruf über Bennis Kopf. */
+function rufe(text) {
+  const el = $('ruf');
+  el.textContent = text;
+  el.classList.remove('an');
+  void el.offsetWidth;
+  el.classList.add('an');
 }
 
 function rempeln(o, dirX, dirZ) {
@@ -515,7 +550,8 @@ function schritt(dt) {
   // Figur hinstellen
   const r = figur.root;
   r.position.set(pl.x, pl.y + pl.hop, pl.z);
-  r.rotation.y = -pl.heading;
+  // Beim Schlingern dreht sich das Auto sichtbar quer
+  r.rotation.y = -pl.heading + Math.sin(pl.schlingerT * FAHR.schlingerTakt + 1.2) * 0.55 * Math.min(1, pl.schlingerT / 0.4);
   let nick = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
   if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
   else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);
@@ -585,6 +621,13 @@ window.__spiel = {
     for (let i = 0; i < 3; i++) schritt(0);
     camDa = false;
     kamera(0);
+    state = 'pause';
+    renderer.render(scene, camera);
+  },
+  /** Nur zum Testen: n Zeitschritte weiterrechnen. */
+  vor(n) {
+    state = 'run';
+    for (let i = 0; i < n; i++) schritt(1 / 60);
     state = 'pause';
     renderer.render(scene, camera);
   }, get state() { return state; }, get zeit() { return zeit; },

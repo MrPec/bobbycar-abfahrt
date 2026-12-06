@@ -8,6 +8,8 @@ Kart-Spiel – nur gemütlicher und ohne Verlieren.
 - **Ausweichen** muss man Steinen, Schafen, Igeln (die laufen quer über den Weg),
   Maulwürfen und Pfützen. Wer anrempelt, verliert Tempo – sonst passiert nichts.
 - Über **Baumstämme** springt man, **Schanzen** schleudern einen hoch in die Luft.
+- Auch über Lachen auf dem Weg kann man springen. Fährt man hindurch, bremst **Wasser**
+  ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
 - **Sterne** sammeln und möglichst schnell ins Ziel kommen. Am Ende gibt es
   bis zu drei Sterne als Wertung, die Bestzeit merkt sich der Browser.
 
