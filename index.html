@@ -21,6 +21,7 @@
         <div id="fortschritt-kind"></div>
         <div class="fahne">🏁</div>
       </div>
+      <button id="btn-pause" aria-label="Pause">II</button>
       <div id="hinweis">Zurück auf den Weg – auf der Wiese bist du langsam!</div>
       <div id="ruf"></div>
     </div>
@@ -28,9 +29,14 @@
     <div id="countdown"></div>
 
     <div id="start" class="tafel">
-      <h1>Bennis<br />Bergab-Flitzer</h1>
+      <h1>Bennis <br />Bergab-Flitzer</h1>
       <p class="unter">Die große Bobbycar-Abfahrt</p>
-      <div class="tasten">
+      <div class="tasten nur-touch">
+        <div>📱 Handy <b>neigen</b> zum Lenken</div>
+        <div>👆 <b>Tippen</b> zum Springen – über Baumstämme, Pfützen, Öl</div>
+        <div class="klein">Bleib auf dem Weg, weiche aus und sammle Sterne!</div>
+      </div>
+      <div class="tasten nur-tasten">
         <div><kbd>←</kbd><kbd>→</kbd> oder <kbd>A</kbd><kbd>D</kbd> lenken</div>
         <div><kbd class="breit">Leertaste</kbd> springen – über Baumstämme, Pfützen, Öl</div>
         <div><kbd>↑</kbd> anschieben · <kbd>↓</kbd> bremsen</div>
@@ -55,11 +61,12 @@
     <div id="pause" class="tafel" hidden>
       <h2>Pause</h2>
       <button id="btn-weiter">Weiter</button>
+      <button id="btn-neustart" class="zweit">Neu starten</button>
     </div>
 
     <div id="ecke"><kbd>P</kbd> Pause · <kbd>M</kbd> Ton · <kbd>R</kbd> Neustart</div>
 
-    <div id="touch">
+    <div id="touch" hidden>
       <button id="t-links">◀</button>
       <button id="t-rechts">▶</button>
       <button id="t-sprung">Hüpf!</button>

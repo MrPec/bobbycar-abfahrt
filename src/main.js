@@ -6,7 +6,7 @@ import { buildWorld, himmelTex, HIMMEL_UNTEN } from './welt.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
 import { buildFigur } from './figur.js';
 import { Partikel } from './partikel.js';
-import { input, initInput } from './eingabe.js';
+import { input, initInput, neigungStarten, TOUCH } from './eingabe.js';
 import * as ton from './ton.js';
 import { clamp, damp } from './util.js';
 
@@ -130,15 +130,31 @@ function zeigeMenu() {
   $('ziel').hidden = true;
   $('pause').hidden = true;
   $('hud').hidden = true;
+  $('touch').hidden = true;
   $('countdown').textContent = '';
   const b = bestzeit();
   $('bestzeit').textContent = b ? `Bestzeit: ${fmtZeit(b)}` : '';
   ton.musik(false);
 }
 
+// Solange gefahren wird, soll der Bildschirm nicht ausgehen – beim Neigen berührt man ihn ja kaum.
+async function wachBleiben() {
+  try {
+    await navigator.wakeLock?.request('screen');
+  } catch {
+    /* nicht jeder Browser kann das */
+  }
+}
+
 function starte() {
   if (state !== 'menu' && state !== 'finish') return;
   ton.start();
+  if (TOUCH) {
+    neigungStarten();
+    wachBleiben();
+    // Vollbild, damit die Adressleiste keinen Platz wegnimmt (das iPhone kann das nicht – dann eben ohne)
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  }
   reset();
   state = 'countdown';
   cd = 3.2;
@@ -146,6 +162,7 @@ function starte() {
   $('start').hidden = true;
   $('ziel').hidden = true;
   $('hud').hidden = false;
+  $('touch').hidden = false;
   document.activeElement?.blur();
 }
 
@@ -187,20 +204,29 @@ function pause(an) {
   }
 }
 
+function neustart() {
+  if (state === 'menu') return;
+  $('pause').hidden = true;
+  state = 'finish';
+  starte();
+}
+
 initInput((code) => {
+  if (code === 'jump-tipp') return; // Tippen aufs Bild springt nur; gestartet wird über den Knopf
   if (code === 'jump' || code === 'Enter' || code === 'NumpadEnter') starte();
   else if (code === 'KeyP' || code === 'Escape') pause(state !== 'pause');
   else if (code === 'KeyM') ton.toggleMute();
-  else if (code === 'KeyR' && state !== 'menu') {
-    $('pause').hidden = true;
-    state = 'finish';
-    starte();
-  }
+  else if (code === 'KeyR') neustart();
 });
+$('btn-pause').addEventListener('click', () => pause(state !== 'pause'));
+$('btn-neustart').addEventListener('click', neustart);
 $('btn-start').addEventListener('click', starte);
 $('btn-nochmal').addEventListener('click', starte);
 $('btn-weiter').addEventListener('click', () => pause(false));
-document.addEventListener('visibilitychange', () => document.hidden && pause(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause(true);
+  else if (TOUCH && state !== 'menu') wachBleiben();
+});
 
 // ---------- Selbstfahrer (nur zum Testen und Vorführen) ----------
 function autopilot(d, pathAng, perp) {
@@ -475,7 +501,8 @@ function kamera(dt) {
     const sz = -Math.cos(a);
     const seit = innerWidth > innerHeight ? (jubel ? 1.5 : -1.5) : 0;
     _ziel.set(pl.x + sx * 4.4 + sz * seit, pl.y + 1.7, pl.z + sz * 4.4 - sx * seit);
-    _blick.set(pl.x + sz * seit, pl.y + 0.95, pl.z - sx * seit);
+    // Hochkant liegt die Tafel oben – dann rutscht Benni im Bild nach unten
+    _blick.set(pl.x + sz * seit, pl.y + (innerWidth > innerHeight ? 0.95 : 1.9), pl.z - sx * seit);
   } else {
     const pathAng = Math.atan(frame(-pl.z).s);
     camYaw = damp(camYaw, pl.heading * 0.55 + pathAng * 0.2, 5, dt);
@@ -516,6 +543,8 @@ function kamera(dt) {
     wackeln = Math.max(0, wackeln - dt * 1.6);
   }
   camera.lookAt(camLook);
+  // Hochkant wäre das Bild seitlich sehr eng: Blickwinkel so weit öffnen, dass man den Weg noch in voller Breite sieht
+  if (camera.aspect < 1.15) fov = Math.min(92, Math.max(fov, (2 * Math.atan(Math.tan(0.56) / camera.aspect) * 180) / Math.PI));
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = damp(camera.fov, fov, 4, dt);
     camera.updateProjectionMatrix();
@@ -556,6 +585,7 @@ function schritt(dt) {
     if (zielT > 1.6 && $('ziel').hidden) {
       $('ziel').hidden = false;
       $('hud').hidden = true;
+      $('touch').hidden = true;
     }
   }
 
@@ -626,7 +656,7 @@ function bild(jetzt) {
 requestAnimationFrame(bild);
 
 window.__spiel = {
-  pl, hind, camera, figur, renderer,
+  pl, hind, camera, figur, renderer, input,
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);

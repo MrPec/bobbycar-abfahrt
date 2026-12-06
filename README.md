@@ -37,7 +37,14 @@ Webspace kopieren lässt.
 | `M` | Ton an/aus |
 | `R` | Neustart |
 
-Auf Geräten mit Touch-Bildschirm erscheinen Knöpfe für Links, Rechts und Hüpfen.
+### Auf dem Handy
+
+- **Neigen** lenkt: das Handy wie ein Lenkrad nach links oder rechts kippen. Das geht quer
+  wie hochkant. Ab etwa 20° ist der Einschlag voll (`TOT` und `VOLL` in `src/eingabe.js`).
+- **Tippen** irgendwo aufs Bild springt.
+- Das iPhone fragt beim ersten Start, ob die Seite die Bewegungssensoren nutzen darf.
+  Wer ablehnt oder ein Gerät ohne Sensoren hat, bekommt Knöpfe für Links, Rechts und Hüpfen.
+- Oben links gibt es einen Pause-Knopf. Während der Fahrt bleibt der Bildschirm an.
 
 ## Aufbau
 

@@ -6,10 +6,55 @@ export const input = {
   up: false,
   down: false,
   jumpBuf: 0, // ein Sprung wird kurz vorgemerkt, falls man einen Tick zu früh drückt
+  tilt: 0, // Lenkung durch Neigen des Handys, -1 … 1
+  tiltAktiv: false,
   get steer() {
-    return (this.right ? 1 : 0) - (this.left ? 1 : 0);
+    const tasten = (this.right ? 1 : 0) - (this.left ? 1 : 0);
+    return tasten !== 0 ? tasten : this.tilt;
   },
 };
+
+export const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+// Neigungssteuerung: ab TOT Grad wird gelenkt, bei VOLL Grad ist der Einschlag voll.
+const TOT = 2.5;
+const VOLL = 20;
+let neigungAn = false;
+
+/**
+ * Schaltet die Lenkung durch Neigen ein. Muss direkt aus einem Tipp heraus aufgerufen werden,
+ * weil das iPhone erst dann nach der Erlaubnis für die Bewegungssensoren fragt.
+ */
+export async function neigungStarten() {
+  if (neigungAn || !TOUCH || !('DeviceOrientationEvent' in window)) return;
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return;
+    }
+  } catch {
+    return;
+  }
+  neigungAn = true;
+  const RAD = Math.PI / 180;
+  addEventListener('deviceorientation', (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    // Wohin zeigt „unten“ aus Sicht des Geräts? (x = rechte Kante, y = Oberkante)
+    const b = e.beta * RAD;
+    const g = e.gamma * RAD;
+    const gx = Math.cos(b) * Math.sin(g);
+    const gy = -Math.sin(b);
+    // … und davon der Anteil nach „rechts auf dem Bildschirm“, je nachdem, wie das Handy gedreht ist.
+    // So funktioniert es hochkant wie quer, flach wie aufrecht gehalten.
+    const dreh = (((screen.orientation?.angle ?? window.orientation ?? 0) % 360) + 360) % 360;
+    const rechts = dreh === 90 ? -gy : dreh === 270 ? gy : dreh === 180 ? -gx : gx;
+    const grad = Math.asin(Math.max(-1, Math.min(1, rechts))) / RAD;
+    input.tilt = Math.sign(grad) * Math.max(0, Math.min(1, (Math.abs(grad) - TOT) / (VOLL - TOT)));
+    if (!input.tiltAktiv) {
+      input.tiltAktiv = true;
+      document.body.classList.add('neigung'); // blendet die Lenk-Knöpfe aus
+    }
+  });
+}
 
 const TASTEN = {
   ArrowLeft: 'left',
@@ -64,6 +109,13 @@ export function initInput(onKey) {
   };
   halten('t-links', 'left');
   halten('t-rechts', 'right');
+  // Bei Neigungssteuerung: irgendwo aufs Bild tippen = springen
+  document.getElementById('spiel').addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    input.jumpBuf = 0.18;
+    onKey('jump-tipp');
+  });
   const sprung = document.getElementById('t-sprung');
   if (sprung)
     sprung.addEventListener('pointerdown', (e) => {
