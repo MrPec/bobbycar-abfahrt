@@ -40,6 +40,16 @@ const FAHR = {
   radius: 0.55,
 };
 
+// ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
+const KAMERA = {
+  abstand: 5.6,
+  abstandJeTempo: 0.035,
+  hoehe: 3.3,
+  hoeheJeTempo: 0.085,
+  voraus: 9, // so weit vor Benni liegt der Punkt, auf den die Kamera schaut
+  vorausJeTempo: 0.28,
+};
+
 // ---------- Szene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('spiel'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -449,6 +459,7 @@ const camLook = new THREE.Vector3();
 const _ziel = new THREE.Vector3();
 const _blick = new THREE.Vector3();
 let camYaw = 0;
+let camTempo = 0;
 let camDa = false;
 
 function kamera(dt) {
@@ -470,19 +481,24 @@ function kamera(dt) {
     camYaw = damp(camYaw, pl.heading * 0.55 + pathAng * 0.2, 5, dt);
     const bx = -Math.sin(camYaw);
     const bz = Math.cos(camYaw);
-    const dist = 5.2 + pl.speed * 0.03;
+    // Je schneller, desto höher und weiter weg steht die Kamera – und desto weiter voraus schaut sie.
+    // Das Tempo wird dafür geglättet, damit sie bei einem Rempler nicht ruckt.
+    camTempo = damp(camTempo, pl.speed, 2, dt);
+    const dist = KAMERA.abstand + camTempo * KAMERA.abstandJeTempo;
+    const hoch = KAMERA.hoehe + camTempo * KAMERA.hoeheJeTempo;
+    const voraus = KAMERA.voraus + camTempo * KAMERA.vorausJeTempo;
     const tx = pl.x + bx * dist;
     const tz = pl.z + bz * dist;
-    const ty = Math.max(pl.y + 2.7 + pl.hop * 0.45, height(tx, tz) + 1.5);
+    const ty = Math.max(pl.y + hoch + pl.hop * 0.45, height(tx, tz) + 1.5);
     _ziel.set(tx, ty, tz);
     // Die Kamera zieht weich nach; ein Vorhalt gleicht aus, dass sie sonst bei Tempo zu weit zurückfällt
     const vor = (pl.speed / 9) * 0.7;
     _ziel.x += Math.sin(pl.heading) * vor;
     _ziel.z -= Math.cos(pl.heading) * vor;
-    const vx = pl.x - bx * 8;
-    const vz = pl.z - bz * 8;
+    const vx = pl.x - bx * voraus;
+    const vz = pl.z - bz * voraus;
     _blick.set(vx, height(vx, vz) + 1.0 + pl.hop * 0.3, vz);
-    fov = 58 + pl.speed * 0.36;
+    fov = 58 + camTempo * 0.36;
     rate = state === 'countdown' ? 2.5 : 9;
   }
   if (!camDa) {
@@ -617,6 +633,7 @@ window.__spiel = {
     const f = frame(d);
     Object.assign(pl, { x: f.c + lat, z: -d, speed: 0, heading: Math.atan(f.s), hop: 0, vhop: 0, grounded: true });
     camDa = false;
+    camTempo = pl.speed;
     state = 'run';
     for (let i = 0; i < 3; i++) schritt(0);
     camDa = false;
