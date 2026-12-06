@@ -10,6 +10,11 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body {
   margin: 0;
@@ -210,7 +215,25 @@ body {
   text-align: center;
   box-shadow: 0 12px 0 rgba(58, 36, 24, 0.35);
   max-width: 92vw;
-  max-height: 96vh;
+  /* Nie höher als der sichtbare Bereich (dvh berücksichtigt die Adressleiste am Handy) */
+  max-height: 94vh;
+  max-height: calc(100dvh - 28px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+/* Wird es eng, schrumpft zuerst die Erklärung – der Knopf bleibt immer sichtbar */
+.tafel > * {
+  flex-shrink: 0;
+}
+
+.tafel .tasten {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 #start {
@@ -427,38 +450,59 @@ button.zweit {
   }
 }
 
-/* Handy quer: wenig Höhe, also alles etwas kleiner */
+/* Handy quer: wenig Höhe, also alles kleiner und nur das Nötigste */
 @media (max-height: 480px) {
   .tafel {
-    padding: 12px 24px 16px;
-    border-width: 5px;
-    border-radius: 24px;
+    top: 8px;
+    transform: translate(-50%, 0);
+    padding: 8px 20px 14px;
+    border-width: 4px;
+    border-radius: 20px;
+    box-shadow: 0 8px 0 rgba(58, 36, 24, 0.35);
+  }
+  #start,
+  #ziel {
+    transform: none;
   }
   h1,
   h2 {
-    font-size: clamp(26px, 9vh, 40px);
-    -webkit-text-stroke-width: 5px;
+    font-size: clamp(20px, 9vh, 34px);
+    -webkit-text-stroke-width: 4px;
   }
-  .unter {
-    margin: 4px 0 8px;
-    font-size: 15px;
+  #start h1 br,
+  .unter,
+  .tasten .klein {
+    display: none;
   }
   .tasten {
-    gap: 4px;
-    font-size: 14px;
-    margin-bottom: 10px;
+    gap: 2px;
+    font-size: 13px;
+    margin: 4px 0 8px;
+  }
+  .klein {
+    margin: 2px 0 0;
+    font-size: 12px;
   }
   button {
-    font-size: 20px;
-    padding: 6px 26px;
+    font-size: 18px;
+    padding: 5px 24px;
+    border-width: 4px;
+    box-shadow: 0 5px 0 var(--kontur);
+  }
+  button.zweit {
+    margin-top: 10px;
+    font-size: 14px;
   }
   #bewertung {
-    font-size: 40px;
+    font-size: clamp(24px, 11vh, 40px);
     margin: 0;
+    letter-spacing: 3px;
+    -webkit-text-stroke-width: 3px;
   }
   table {
-    font-size: 17px;
-    margin: 2px auto 4px;
+    font-size: 15px;
+    margin: 0 auto 2px;
+    border-spacing: 14px 0;
   }
   .pille {
     font-size: 17px;
