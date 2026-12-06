@@ -357,24 +357,36 @@ export function buildObstacles(scene) {
   const gewicht = [2.6, 2.4, 2, 2, 2, 3.2, 1.5, 2];
 
   // Schanzen kommen zuerst und fest: vier Stück, jeweils an der geradesten Stelle ihres Abschnitts.
-  // Davor und dahinter (Flugbahn!) bleibt der Weg frei.
+  // Davor und dahinter bleibt der Weg frei. Dahinter weit: Bei vollem Tempo landet man erst gut 40 m
+  // hinter der Schanze und braucht danach noch Zeit, um auf das nächste Hindernis zu reagieren.
+  const FREI_VOR = 18;
+  const FREI_NACH = 62;
   const schanzen = [0.18, 0.4, 0.62, 0.84].map((anteil) => {
     const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
     add('rampe', best, 0);
     starArc(best + 6, 0, [2.1, 3.0, 3.2, 2.6, 1.6], 4.5);
+    starLine(best + 36, 0, 4, 4); // Sterne in der Landezone
     return best;
   });
+  const zone = (t) => schanzen.find((r) => t > r - FREI_VOR && t < r + FREI_NACH);
   const summe = gewicht.reduce((a, b) => a + b, 0);
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
   let d = 85;
   let letzte = '';
+  let belegt = 0; // bis hierher reicht das zuletzt gesetzte Hindernis
+  // Zusatz-Hindernis einer Gruppe – aber nie in die freie Zone einer Schanze
+  const dazu = (kind, t, lat, yawPlus) => {
+    if (zone(t) !== undefined) return;
+    add(kind, t, lat, yawPlus);
+    belegt = Math.max(belegt, t);
+  };
   while (d < LEN - 70) {
-    const schanze = schanzen.find((r) => d > r - 18 && d < r + 32);
+    const schanze = zone(d);
     if (schanze !== undefined) {
-      d = schanze + 32 + rng() * 6;
+      d = schanze + FREI_NACH + rng() * 6;
       continue;
     }
     const fortschritt = d / LEN;
@@ -384,12 +396,19 @@ export function buildObstacles(scene) {
       kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || 'stein';
     } while (kind === letzte);
     letzte = kind;
+    // Vor einem Stamm muss man springen können: Wer gerade über das Hindernis davor gehüpft ist,
+    // soll erst landen und sich fangen dürfen.
+    if (kind === 'stamm' && d - belegt < 32) {
+      d = belegt + 32;
+      if (zone(d) !== undefined) continue;
+    }
+    belegt = Math.max(belegt, d);
     let extra = 0;
     const lat = rand(-1, 1) * (HALF_W - 1.0);
     switch (kind) {
       case 'stein':
         add('stein', d, lat, rand(0, 6));
-        if (rng() < 0.3 + fortschritt * 0.3) add('stein', d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+        if (rng() < 0.3 + fortschritt * 0.3) dazu('stein', d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
         break;
       case 'stamm': {
         const s = seite();
@@ -399,7 +418,7 @@ export function buildObstacles(scene) {
       }
       case 'igel':
         add('igel', d, 0);
-        if (fortschritt > 0.45 && rng() < 0.5) add('igel', d + 5, 0);
+        if (fortschritt > 0.45 && rng() < 0.5) dazu('igel', d + 5, 0);
         break;
       case 'schaf':
         add('schaf', d, lat, Math.PI + rand(-0.6, 0.6)); // Schafe stehen immer allein
@@ -414,8 +433,8 @@ export function buildObstacles(scene) {
       case 'maulwurf': {
         const s = seite();
         add('maulwurf', d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (rng() < 0.6) add('maulwurf', d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (fortschritt > 0.5 && rng() < 0.5) add('maulwurf', d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (rng() < 0.6) dazu('maulwurf', d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (fortschritt > 0.5 && rng() < 0.5) dazu('maulwurf', d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
         extra = 8;
         break;
       }
