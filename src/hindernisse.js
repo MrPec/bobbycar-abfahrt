@@ -465,7 +465,7 @@ export function buildObstacles(scene, level) {
     const y = base(-p.z) + h;
     mesh.position.set(p.x, y, p.z);
     group.add(mesh);
-    stars.push({ d, x: p.x, z: p.z, y, h, mesh, taken: false, phase: d * 0.4 });
+    stars.push({ d, lat, x: p.x, z: p.z, y, h, mesh, taken: false, phase: d * 0.4 });
   }
   function starLine(d, lat, n, gap = 3.2) {
     for (let i = 0; i < n; i++) star(d + i * gap, lat, 0.85);
@@ -480,9 +480,9 @@ export function buildObstacles(scene, level) {
 
   // Schanzen kommen zuerst und fest, jeweils an der geradesten Stelle ihres Abschnitts.
   // Davor und dahinter bleibt der Weg frei. Dahinter weit: Bei vollem Tempo landet man erst gut 40 m
-  // hinter der Schanze und braucht danach noch Zeit, um auf das nächste Hindernis zu reagieren.
+  // hinter der Schanze, sammelt dort noch Sterne ein und braucht danach Zeit für das nächste Hindernis.
   const FREI_VOR = 18;
-  const FREI_NACH = 62;
+  const FREI_NACH = 78;
   const schanzen = level.schanzen.map((anteil) => {
     const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
     let best = anteil * LEN - 40;
@@ -493,30 +493,43 @@ export function buildObstacles(scene, level) {
     return best;
   });
   const zone = (t) => schanzen.find((r) => t > r - FREI_VOR && t < r + FREI_NACH);
-  const summe = gewicht.reduce((a, b) => a + b, 0);
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
   let d = 85;
   let letzte = '';
+  // Gezogen wird aus einem Beutel statt gewürfelt: So kommt jede Art etwa so oft vor, wie ihr Gewicht
+  // verspricht, und nicht durch Zufall sechsmal der Igel und kein einziges Mal die Pfütze.
+  const beutel = [];
+  const ziehe = () => {
+    if (!beutel.length) {
+      arten.forEach((a, i) => {
+        for (let k = 0; k < Math.max(1, Math.round(gewicht[i])); k++) beutel.push(a);
+      });
+      for (let i = beutel.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [beutel[i], beutel[j]] = [beutel[j], beutel[i]];
+      }
+    }
+    let i = beutel.length - 1;
+    while (i > 0 && beutel[i] === letzte) i--; // nicht zweimal dasselbe hintereinander
+    return beutel.splice(i, 1)[0];
+  };
   let belegt = 0; // bis hierher reicht das zuletzt gesetzte Hindernis
+  const wunsch = []; // Sternenreihen [Beginn, Anzahl, Abstand] – ihre Spur wird erst am Ende gewählt
   // Zusatz-Hindernis einer Gruppe – aber nie in die freie Zone einer Schanze
   const dazu = (kind, t, lat, yawPlus) => {
     if (zone(t) !== undefined) return;
     add(kind, t, lat, yawPlus);
     belegt = Math.max(belegt, t);
   };
-  while (d < LEN - 70) {
+  while (d < LEN - 85) {
     const schanze = zone(d);
     if (schanze !== undefined) {
       d = schanze + FREI_NACH + rng() * 6;
       continue;
     }
     const fortschritt = d / LEN;
-    let kind;
-    do {
-      let x = rng() * summe;
-      kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || arten[0];
-    } while (kind === letzte);
+    const kind = ziehe();
     letzte = kind;
     const typ = ART[kind].typ;
     // Vor einem Stamm muss man springen können: Wer gerade über das Hindernis davor gehüpft ist,
@@ -531,31 +544,32 @@ export function buildObstacles(scene, level) {
     switch (typ) {
       case 'brocken':
         add(kind, d, lat, rand(0, 6));
-        if (rng() < 0.3 + fortschritt * 0.3) dazu(kind, d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+        if (rng() < 0.2 + fortschritt * 0.2) dazu(kind, d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
         break;
       case 'quer': {
         const s = seite();
-        add(kind, d, s * 1.35, rand(-0.12, 0.12));
-        starArc(d - 4, s * 1.2, [1.4, 1.95, 1.4], 4); // Belohnung fürs Drüberspringen
+        add(kind, d, s * 1.6, rand(-0.12, 0.12));
+        wunsch.push([d - 8, 4, 3.5]); // Sterne zeigen, auf welcher Seite man vorbeikommt
         break;
       }
       case 'laeufer':
         add(kind, d, 0);
-        if (fortschritt > 0.45 && rng() < 0.5) dazu(kind, d + 5, 0);
+        if (fortschritt > 0.5 && rng() < 0.35) dazu(kind, d + 5, 0);
         break;
       case 'gross':
         add(kind, d, lat, Math.PI + rand(-0.6, 0.6)); // Schafe und Schneemänner stehen immer allein
         break;
       case 'lache':
         add(kind, d, lat * 0.8, rand(0, 3));
+        if (LACHEN[kind].wirkung === 'rutsch') extra = 12; // wer schlingert, braucht danach Platz
         // Manchmal liegt gleich daneben noch eine – dann hilft nur Springen
-        if (LACHEN[kind].doppelt && rng() < 0.25 + fortschritt * 0.35) add(kind, d + rand(-0.5, 0.5), lat * 0.8 + (lat > 0 ? -1 : 1) * 2.9, rand(0, 3));
+        if (LACHEN[kind].doppelt && rng() < 0.12 + fortschritt * 0.2) add(kind, d + rand(-0.5, 0.5), lat * 0.8 + (lat > 0 ? -1 : 1) * 2.9, rand(0, 3));
         break;
       case 'huegel': {
         const s = seite();
         add(kind, d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (rng() < 0.6) dazu(kind, d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (fortschritt > 0.5 && rng() < 0.5) dazu(kind, d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (rng() < 0.5) dazu(kind, d + 8, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (fortschritt > 0.5 && rng() < 0.4) dazu(kind, d + 16, s * rand(0.6, 2.2), rand(-0.4, 0.4));
         extra = 8;
         break;
       }
@@ -565,8 +579,26 @@ export function buildObstacles(scene, level) {
     }
     // Hinter einem Turbo ist man schneller – dann kommt das nächste Hindernis etwas später
     const luecke = lerp(level.luecke[0], level.luecke[1], fortschritt) + rng() * 10 + extra + (typ === 'turbo' ? 6 : 0);
-    if (typ !== 'turbo' && rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
+    if (typ !== 'turbo' && rng() < 0.85) wunsch.push([d + luecke * 0.3, 4 + Math.floor(rng() * 2), 3]);
     d += luecke;
+  }
+
+  // Sterne zeigen den freien Weg: Auf der Spur einer Sternenreihe steht nichts – weder neben den Sternen
+  // noch in den Metern dahinter. Passt keine Spur, wird die Reihe kürzer oder fällt weg.
+  const SPUREN = [-2.3, -1.55, -0.8, 0, 0.8, 1.55, 2.3];
+  const FREI_NACH_STERNEN = 26;
+  for (const [von, anzahl, abstand] of wunsch) {
+    for (let n = anzahl; n >= 3; n--) {
+      const bis = von + (n - 1) * abstand;
+      if (schanzen.some((r) => bis > r - FREI_VOR && von < r + FREI_NACH)) break; // dort liegen schon Sterne
+      const nah = list.filter((o) => !o.gut && o.d > von - 8 && o.d < bis + FREI_NACH_STERNEN);
+      // Igel und Pinguine laufen über die ganze Breite: vor ihnen ist keine Spur sicher
+      const frei = SPUREN.filter((lat) => nah.every((o) => o.typ !== 'laeufer' && Math.abs(lat - o.lat) > o.halfW + 1.3));
+      if (frei.length) {
+        starLine(von, frei[Math.floor(rng() * frei.length)], n, abstand);
+        break;
+      }
+    }
   }
   starLine(20, 0, 5, 5); // die ersten Sterne zeigen den Weg
   starLine(LEN - 45, 0, 6, 5);

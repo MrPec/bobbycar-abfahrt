@@ -16,8 +16,8 @@ export const LEVEL = [
     schanzen: [0.18, 0.4, 0.62, 0.84], // Anteil der Strecke
     // Was wie oft vorkommt
     arten: { stein: 2.6, stamm: 2.4, igel: 2, schaf: 2, pfuetze: 2, oel: 3.2, matsch: 1.5, maulwurf: 2, turbo: 2.2 },
-    luecke: [30, 19], // Abstand zwischen Hindernissen am Start und kurz vor dem Ziel
-    wertung: { drei: 78, zwei: 98 }, // Sekunden für drei bzw. zwei Sterne
+    luecke: [46, 34], // Abstand zwischen Hindernissen am Start und kurz vor dem Ziel
+    wertung: { drei: 82, zwei: 105 }, // Sekunden für drei bzw. zwei Sterne
     abseits: 'Zurück auf den Weg – auf der Wiese bist du langsam!',
     thema: {
       deko: 'sommer',
@@ -51,8 +51,8 @@ export const LEVEL = [
     },
     schanzen: [0.13, 0.3, 0.48, 0.66, 0.84],
     arten: { schneeball: 2.6, schneestamm: 2.4, pinguin: 2.2, schneemann: 2.2, eis: 3.6, turbo: 2.2 },
-    luecke: [29, 18],
-    wertung: { drei: 86, zwei: 108 },
+    luecke: [42, 30],
+    wertung: { drei: 94, zwei: 120 },
     abseits: 'Zurück auf die Bahn – im Tiefschnee bist du langsam!',
     thema: {
       deko: 'winter',

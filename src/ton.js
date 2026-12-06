@@ -150,6 +150,12 @@ export const sfx = {
     ton(700, 1250, 0.18, { type: 'triangle', vol: 0.16 });
     ton(1250, 1050, 0.22, { type: 'triangle', vol: 0.16, delay: 0.18 });
   },
+  schild: () => [660, 880, 1320].forEach((f, i) => ton(f, 0, 0.32, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
+  plopp: () => {
+    // die Schutzblase zerplatzt
+    ton(520, 140, 0.16, { vol: 0.22 });
+    rausch(0.12, 1200, 0.25);
+  },
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => ton(f, 0, i === 5 ? 0.7 : 0.18, { type: 'triangle', vol: 0.22, delay: i * 0.14 }));

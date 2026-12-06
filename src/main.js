@@ -25,11 +25,11 @@ addEventListener('error', (e) => {
 // ---------- Fahrgefühl: hier lässt sich das Spiel abstimmen ----------
 const FAHR = {
   hangkraft: 37.5, // Beschleunigung je Gefälle
-  luft: 0.008, // Luftwiderstand (wächst mit dem Quadrat des Tempos)
+  luft: 0.01, // Luftwiderstand (wächst mit dem Quadrat des Tempos) – bestimmt das Höchsttempo
   rollWeg: 0.02, // Rollwiderstand auf dem festen Weg
   rollWiese: 0.55, // … und auf der Wiese: dort wird man deutlich langsamer
   wieseMin: 5, // so schnell rollt es auf der Wiese mindestens (m/s)
-  schlingerDauer: 1.5, // Sekunden Schlingern nach einem Ölfleck
+  schlingerDauer: 1.2, // Sekunden Schlingern nach einem Ölfleck
   schlingerStark: 2.3, // wie heftig das Auto dabei pendelt (rad/s)
   schlingerTakt: 8.5,
   lenken: 1.7, // Drehrate beim Lenken (rad/s)
@@ -41,6 +41,8 @@ const FAHR = {
   turboSchub: 7, // zusätzliche Beschleunigung in dieser Zeit
   turboStoss: 3, // … und so viel Tempo gibt es sofort
   radius: 0.55,
+  sterneJeSchild: 10, // so viele Sterne ergeben einen Schutzschild
+  schildMax: 3, // mehr Schilde kann Benni nicht ansparen
 };
 
 // ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
@@ -84,6 +86,40 @@ const schatten = new THREE.Mesh(
 );
 schatten.renderOrder = 2; // über den Lachen zeichnen
 scene.add(schatten);
+
+// Schutzschild: eine Seifenblase um Benni, am Rand kräftiger als in der Mitte
+const blase = new THREE.Mesh(
+  new THREE.SphereGeometry(1.3, 28, 18),
+  new THREE.ShaderMaterial({
+    uniforms: { farbe: { value: new THREE.Color(0xbdf3ff) }, kraft: { value: 1 } },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 farbe;
+      uniform float kraft;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float rand = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+        gl_FragColor = vec4(mix(farbe, vec3(1.0), rand * 0.6), (0.1 + 0.8 * rand) * kraft);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  }),
+);
+blase.renderOrder = 3;
+blase.visible = false;
+scene.add(blase);
+let blaseEin = 0; // 0…1: die Blase bläst sich auf
+let blasePlatzt = 0; // Sekunden, die sie noch zerplatzt
 
 // ---------- Level ----------
 let level = null;
@@ -146,8 +182,9 @@ function reset() {
   Object.assign(pl, {
     x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
-    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1,
+    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0,
   });
+  blaseEin = blasePlatzt = 0;
   zeit = sterne = rempler = 0;
   sternSerie = 0;
   hind.reset();
@@ -513,6 +550,13 @@ function fahre(dt, steuerbar) {
       sternSerieT = 1.2;
       if (sternSerie === 4 && steuerbar) rufe('Super!');
       ton.sfx.stern(sternSerie);
+      // Sterne lohnen sich: Je zehn Stück gibt es einen Schutzschild
+      if (sterne % FAHR.sterneJeSchild === 0 && pl.schild < FAHR.schildMax) {
+        pl.schild++;
+        blaseEin = 0;
+        ton.sfx.schild();
+        if (steuerbar) rufe('Schutzschild!');
+      }
       partikel.burst(9, s.x, s.mesh.position.y, s.z, 3.5, 3, { colors: [0xffd42a, 0xfff3a0, 0xffffff], size: 0.06, life: 0.45, g: 6 });
     }
   }
@@ -566,6 +610,18 @@ function rufe(text) {
 function rempeln(o, dirX, dirZ) {
   hind.kick(o, dirX, dirZ, pl.speed);
   if (pl.invuln > 0) return;
+  if (pl.schild > 0) {
+    // Der Schutzschild fängt den Rempler ab: kein Tempoverlust, kein Rempler in der Wertung
+    pl.schild--;
+    pl.invuln = 1;
+    blasePlatzt = 0.3;
+    blaseEin = 0;
+    wackeln = 0.2;
+    ton.sfx.plopp();
+    rufe('Geschützt!');
+    partikel.burst(22, pl.x, pl.y + pl.hop + 0.8, pl.z, 6, 4, { colors: [0xbdf3ff, 0xffffff, 0x7fd6ff], size: 0.11, life: 0.5, g: 4 });
+    return;
+  }
   pl.speed *= 0.35;
   pl.bumpT = 1;
   pl.invuln = 1.2;
@@ -709,6 +765,18 @@ function schritt(dt) {
     squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
   });
 
+  // Schutzblase: bläst sich auf, wabert leicht und zerplatzt, wenn sie einen Rempler abfängt
+  blasePlatzt = Math.max(0, blasePlatzt - dt);
+  blase.visible = blasePlatzt > 0 || (pl.schild > 0 && state !== 'menu');
+  if (blase.visible) {
+    blaseEin = Math.min(1, blaseEin + dt * 4);
+    const platzt = blasePlatzt / 0.3;
+    const gross = blasePlatzt > 0 ? 1.7 - 0.7 * platzt : (0.4 + 0.6 * blaseEin) * (1 + Math.sin(t * 5) * 0.03);
+    blase.position.set(pl.x, pl.y + pl.hop + 0.8, pl.z);
+    blase.scale.set(gross, gross * (1 + Math.sin(t * 5 + 1.6) * 0.03), gross);
+    blase.material.uniforms.kraft.value = blasePlatzt > 0 ? platzt : 1;
+  }
+
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
   schatten.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(d)), 0, -pl.heading);
   const sk = 1 / (1 + pl.hop * 0.35);
@@ -728,18 +796,34 @@ function schritt(dt) {
 
 let gezeigteSterne = -1;
 let gezeigteLinien = -1;
+let gezeigteSchilde = -1;
 function anzeige() {
   if (state === 'menu') return;
   if (sterne !== gezeigteSterne) {
     // Die Sternen-Anzeige hüpft bei jedem eingesammelten Stern
     const el = $('sterne');
     el.textContent = sterne;
-    if (sterne > 0 && gezeigteSterne >= 0) {
+    if (sterne > 0 && gezeigteSterne >= 0 && sterne > gezeigteSterne) {
       el.parentElement.classList.remove('hops');
       void el.offsetWidth;
       el.parentElement.classList.add('hops');
     }
     gezeigteSterne = sterne;
+    // Die Pille füllt sich golden, bis der nächste Schild fertig ist
+    const voll = pl.schild >= FAHR.schildMax ? 100 : ((sterne % FAHR.sterneJeSchild) / FAHR.sterneJeSchild) * 100;
+    el.parentElement.style.setProperty('--voll', voll + '%');
+  }
+  if (pl.schild !== gezeigteSchilde) {
+    const el = $('schilde');
+    el.textContent = pl.schild;
+    el.parentElement.hidden = pl.schild === 0;
+    if (pl.schild > Math.max(0, gezeigteSchilde)) {
+      el.parentElement.classList.remove('hops');
+      void el.offsetWidth;
+      el.parentElement.classList.add('hops');
+    }
+    gezeigteSchilde = pl.schild;
+    gezeigteSterne = -2; // Füllstand neu zeichnen (ohne Hüpfer)
   }
   $('zeit').textContent = fmtZeit(zeit);
   $('tempo').textContent = Math.round(pl.speed * 2.2);
@@ -801,5 +885,5 @@ window.__spiel = {
     state = 'pause';
     renderer.render(scene, camera);
   }, get state() { return state; }, get zeit() { return zeit; },
-  get stand() { return { zeit, sterne, rempler, von: hind.stars.length }; },
+  get stand() { return { zeit, sterne, rempler, von: hind.stars.length, schild: pl.schild }; },
 };

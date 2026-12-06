@@ -78,6 +78,20 @@ body {
   background: #ffb347;
 }
 
+/* Die Sternen-Pille füllt sich golden: voll = ein neuer Schutzschild */
+.pille.sterne {
+  background: linear-gradient(90deg, #ffd95c var(--voll, 0%), var(--creme) var(--voll, 0%));
+}
+
+.pille.schild {
+  background: #bdf3ff;
+  min-width: 0;
+}
+
+.pille[hidden] {
+  display: none;
+}
+
 @keyframes hops {
   40% {
     transform: scale(1.22) rotate(-3deg);
