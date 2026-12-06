@@ -1,12 +1,11 @@
-// Die Welt: Wiese, Weg, Bäume, Blumen, Start- und Zielbogen, Berge und Wolken.
+// Die Welt: Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge und Wolken.
+// Farben und Bewuchs kommen aus dem „thema“ des Levels (siehe level.js).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LEN, HALF_W, D_MIN, D_MAX, cx, base, height, posAt } from './bahn.js';
 import { Builder, gradientMap, vertexToon, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
-
-export const HIMMEL_UNTEN = 0xcfeeff;
 
 function canvasTex(w, h, draw, repeat = false) {
   const c = document.createElement('canvas');
@@ -22,20 +21,20 @@ function canvasTex(w, h, draw, repeat = false) {
 
 // ---------- Texturen ----------
 
-function grasTex() {
+function grasTex(B) {
   const rng = mulberry32(7);
   return canvasTex(
     256,
     256,
     (g, w, h) => {
-      g.fillStyle = '#7ccf5c';
+      g.fillStyle = B.grund;
       g.fillRect(0, 0, w, h);
-      g.fillStyle = '#88d968'; // gemähte Streifen quer zur Fahrt – so sieht man das Tempo
+      g.fillStyle = B.streifen; // Streifen quer zur Fahrt – so sieht man das Tempo
       g.fillRect(0, 0, w, h / 2);
       for (let i = 0; i < 260; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        g.strokeStyle = rng() < 0.5 ? '#63b84b' : '#9ce57c';
+        g.strokeStyle = B.halme[rng() < 0.5 ? 0 : 1];
         g.lineWidth = 2;
         g.beginPath();
         g.moveTo(x - 3, y);
@@ -48,31 +47,31 @@ function grasTex() {
   );
 }
 
-function wegTex() {
+function wegTex(W) {
   const rng = mulberry32(11);
   return canvasTex(
     128,
     128,
     (g, w, h) => {
-      g.fillStyle = '#efd7a2';
+      g.fillStyle = W.grund;
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 150; i++) {
-        g.fillStyle = rng() < 0.5 ? '#dcc086' : '#f8e8bd';
+        g.fillStyle = W.flecken[rng() < 0.5 ? 0 : 1];
         const r = 1 + rng() * 2.5;
         g.beginPath();
         g.arc(rng() * w, rng() * h, r, 0, 6.3);
         g.fill();
       }
       for (let i = 0; i < 10; i++) {
-        g.fillStyle = '#c9b592';
+        g.fillStyle = W.kiesel;
         g.beginPath();
         g.ellipse(14 + rng() * (w - 28), rng() * h, 3 + rng() * 2, 2 + rng() * 2, rng() * 3, 0, 6.3);
         g.fill();
       }
-      g.fillStyle = '#c59a5e'; // Wegränder
+      g.fillStyle = W.rand; // Wegränder
       g.fillRect(0, 0, 9, h);
       g.fillRect(w - 9, 0, 9, h);
-      g.fillStyle = '#a97d47';
+      g.fillStyle = W.kante;
       g.fillRect(9, 0, 2, h);
       g.fillRect(w - 11, 0, 2, h);
     },
@@ -123,7 +122,8 @@ const COLS = (() => {
 })();
 const ROW = 2;
 
-function buildTerrain() {
+function buildTerrain(T) {
+  const fern = T.boden.fern;
   const rows = Math.round((D_MAX - D_MIN) / ROW) + 1;
   const nc = COLS.length;
   const pos = new Float32Array(rows * nc * 3);
@@ -141,9 +141,9 @@ function buildTerrain() {
       uv[i * 2] = x / 10;
       uv[i * 2 + 1] = d / 10;
       const far = smoothstep(14, 110, Math.abs(COLS[k])); // die Hänge werden dunkler und kühler
-      col[i * 3] = lerp(1, 0.6, far);
-      col[i * 3 + 1] = lerp(1, 0.84, far);
-      col[i * 3 + 2] = lerp(1, 0.86, far);
+      col[i * 3] = lerp(1, fern[0], far);
+      col[i * 3 + 1] = lerp(1, fern[1], far);
+      col[i * 3 + 2] = lerp(1, fern[2], far);
     }
   }
   const idx = new Uint32Array((rows - 1) * (nc - 1) * 6);
@@ -167,7 +167,7 @@ function buildTerrain() {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ map: grasTex(), vertexColors: true, gradientMap }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ map: grasTex(T.boden), vertexColors: true, gradientMap }));
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
@@ -203,10 +203,10 @@ function stripGeo(d0, d1, step, halfW, lift, vPerMeter) {
   return geo;
 }
 
-function buildPath() {
+function buildPath(T) {
   const mesh = new THREE.Mesh(
     stripGeo(D_MIN, D_MAX, 1, HALF_W, 0.05, 1 / 8),
-    new THREE.MeshToonMaterial({ map: wegTex(), gradientMap }),
+    new THREE.MeshToonMaterial({ map: wegTex(T.weg), gradientMap }),
   );
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -220,7 +220,44 @@ function line(d, tex) {
 
 // ---------- Bäume, Büsche, Blumen ----------
 
-function dekoGeos() {
+function dekoGeosWinter() {
+  const schnee = 0xffffff;
+  const tanne = new Builder().add(zylinder(0.18, 0.24, 2.0, 8), 0x7a5236, { p: [0, 0.2, 0] });
+  // Jede Etage der Tanne trägt eine Schneehaube
+  for (const [r, h, y, farbe] of [[1.4, 1.9, 1.95, 0x2c8a55], [1.1, 1.7, 2.95, 0x33965c], [0.75, 1.5, 3.9, 0x3ba366]]) {
+    tanne.add(kegel(r, h), farbe, { p: [0, y, 0] });
+    tanne.add(kegel(r * 0.74, h * 0.74), schnee, { p: [0, y + h * 0.16, 0] });
+  }
+  return {
+    // Laubbaum im Winter: kahle Äste unter dicken Schneepolstern
+    laub: new Builder()
+      .add(zylinder(0.2, 0.32, 3.2, 8), 0x7a5236, { p: [0, 0.8, 0] })
+      .add(zylinder(0.08, 0.12, 1.5, 6), 0x7a5236, { p: [0.55, 2.5, 0.1], r: [0, 0, -0.8] })
+      .add(zylinder(0.08, 0.12, 1.4, 6), 0x7a5236, { p: [-0.5, 2.6, -0.1], r: [0, 0, 0.75] })
+      .add(knubbel(1.35), 0xf4f9ff, { p: [0, 3.4, 0], s: [1, 0.8, 1] })
+      .add(knubbel(0.95), schnee, { p: [0.95, 2.85, 0.3], s: [1, 0.75, 1] })
+      .add(knubbel(0.85), 0xe6f1fb, { p: [-0.85, 3.0, -0.35], s: [1, 0.75, 1] })
+      .geometry(),
+    tanne: tanne.geometry(),
+    // Schneehaufen
+    busch: new Builder()
+      .add(knubbel(0.8), schnee, { p: [0, 0.2, 0], s: [1, 0.6, 1] })
+      .add(knubbel(0.5), 0xeaf4ff, { p: [0.6, 0.12, 0.1], s: [1, 0.6, 1] })
+      .add(knubbel(0.45), 0xf4f9ff, { p: [-0.55, 0.1, -0.15], s: [1, 0.6, 1] })
+      .geometry(),
+    // statt Blumen: kleine Schneeklümpchen
+    blume: new Builder().add(knubbel(0.17), schnee, { p: [0, 0.05, 0], s: [1, 0.55, 1] }).geometry(),
+    pilz: new Builder().add(knubbel(0.1), schnee).geometry(), // wächst im Winter nicht
+    stein: new Builder()
+      .add(knubbel(0.5), 0x99a3b0, { p: [0, 0.2, 0], s: [1, 0.7, 0.9] })
+      .add(knubbel(0.42), schnee, { p: [0, 0.42, 0], s: [1, 0.4, 0.9] })
+      .add(knubbel(0.25), 0xb1bbc7, { p: [0.5, 0.1, 0.2] })
+      .geometry(),
+  };
+}
+
+function dekoGeos(art) {
+  if (art === 'winter') return dekoGeosWinter();
   return {
     laub: new Builder()
       .add(zylinder(0.2, 0.32, 3.2, 8), 0x9b6b43, { p: [0, 0.8, 0] })
@@ -270,13 +307,14 @@ const DEKO_STIL = {
   stein: { outline: 0.03, shadow: true },
 };
 
-const BLUMEN = [0xffffff, 0xfff27a, 0xff9ecb, 0xffb347, 0xc9a7ff, 0xff7a7a];
-const GRUEN = [0xffffff, 0xf0ffd6, 0xd8f5e2, 0xfff6c8];
 const BUCKET = 120;
 
-function buildDeko(scene) {
+function buildDeko(scene, T) {
   const rng = mulberry32(4711);
-  const geos = dekoGeos();
+  const geos = dekoGeos(T.deko);
+  const GRUEN = T.baumTon;
+  const BLUMEN = T.blumenTon;
+  const pilze = T.deko === 'winter' ? 0 : 0.06;
   const nBuckets = Math.ceil((D_MAX - D_MIN) / BUCKET);
   const lists = Array.from({ length: nBuckets }, () => ({ laub: [], tanne: [], busch: [], blume: [], pilz: [], stein: [] }));
   const trees = new Map(); // Kollisionskreise der Stämme, nach Strecke sortiert
@@ -305,7 +343,7 @@ function buildDeko(scene) {
       const blumen = rng() < 0.3 ? 3 : 1;
       for (let i = 0; i < blumen; i++)
         put('blume', dd + rng() * 2, side, HALF_W + 0.5 + Math.pow(rng(), 2) * 26, 0.8 + rng() * 0.7, BLUMEN[Math.floor(rng() * BLUMEN.length)]);
-      if (rng() < 0.06) put('pilz', dd, side, HALF_W + 0.7 + rng() * 6, 0.8 + rng() * 0.8, 0xffffff);
+      if (rng() < pilze) put('pilz', dd, side, HALF_W + 0.7 + rng() * 6, 0.8 + rng() * 0.8, 0xffffff);
       if (rng() < 0.05) put('stein', dd, side, HALF_W + 2.2 + rng() * 50, 0.7 + rng() * 1.1, 0xffffff);
     }
   }
@@ -406,12 +444,12 @@ function schild(d, text) {
 
 // ---------- Himmel, Berge, Wolken ----------
 
-function buildBackdrop() {
+function buildBackdrop(T) {
   // Berge, Schneekappen und Wolken werden je zu einem Netz verschmolzen: drei Zeichenaufrufe statt achtzig.
   const g = new THREE.Group();
   const rng = mulberry32(99);
-  const fogC = new THREE.Color(HIMMEL_UNTEN);
-  const blau = new THREE.Color(0x8fb4ec);
+  const fogC = new THREE.Color(T.nebel);
+  const blau = new THREE.Color(T.berge);
   const weiss = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
   const berge = [];
   const kappen = [];
@@ -436,7 +474,7 @@ function buildBackdrop() {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     berge.push(geo.rotateY(dreh).translate(x, y, z));
-    kappen.push(new THREE.ConeGeometry(r * 0.24, h * 0.24, 7).rotateY(dreh).translate(x, y + h * 0.38 + 1, z)); // Schnee
+    kappen.push(new THREE.ConeGeometry(r * T.kappe, h * T.kappe, 7).rotateY(dreh).translate(x, y + h * (0.5 - T.kappe / 2) + 1, z)); // Schnee
   }
   g.add(new THREE.Mesh(mergeGeometries(berge), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
   g.add(new THREE.Mesh(mergeGeometries(kappen), weiss));
@@ -474,24 +512,68 @@ function buildBackdrop() {
   return g;
 }
 
-export function himmelTex() {
+export function himmelTex(T) {
   return canvasTex(4, 256, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
-    grd.addColorStop(0, '#3b97f5');
-    grd.addColorStop(0.45, '#9dd6ff');
-    grd.addColorStop(0.7, '#cfeeff');
-    grd.addColorStop(1, '#cfeeff');
+    grd.addColorStop(0, T.himmel[0]);
+    grd.addColorStop(0.45, T.himmel[1]);
+    grd.addColorStop(0.7, T.himmel[2]);
+    grd.addColorStop(1, T.himmel[2]);
     g.fillStyle = grd;
     g.fillRect(0, 0, w, h);
   });
 }
 
+// ---------- Schneeflocken, Pusteblumen ----------
+
+/**
+ * Kleine Punkte, die durch die Luft treiben. Sie stehen fest in der Welt und werden in einem
+ * Kasten um den Spieler herum immer wieder verwendet – so fährt man wirklich durch sie hindurch.
+ */
+function buildFlocken(F) {
+  const KASTEN = [56, 24, 56];
+  const rng = mulberry32(5);
+  const start = new Float32Array(F.n * 3);
+  for (let i = 0; i < F.n * 3; i++) start[i] = rng() * KASTEN[i % 3];
+  const pos = new Float32Array(F.n * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const rund = canvasTex(32, 32, (g) => {
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(16, 16, 14, 0, 6.3);
+    g.fill();
+  });
+  const pts = new THREE.Points(
+    geo,
+    new THREE.PointsMaterial({ color: F.farbe, size: F.groesse, map: rund, alphaTest: 0.5, sizeAttenuation: true, fog: false }),
+  );
+  pts.frustumCulled = false;
+  const mod = (a, m) => ((a % m) + m) % m;
+  let zeit = 0;
+  pts.userData.update = (dt, x, y, z) => {
+    zeit += dt;
+    for (let i = 0; i < F.n; i++) {
+      const k = i * 3;
+      const wx = start[k] + Math.sin(zeit * 0.8 + i) * 0.6 + zeit * F.wind * 0.4;
+      const wy = start[k + 1] - zeit * F.fall * (0.7 + (i % 5) * 0.12);
+      pos[k] = x + mod(wx - x, KASTEN[0]) - KASTEN[0] / 2;
+      pos[k + 1] = y + mod(wy - y, KASTEN[1]) - KASTEN[1] / 2;
+      pos[k + 2] = z + mod(start[k + 2] - z, KASTEN[2]) - KASTEN[2] / 2;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+  return pts;
+}
+
 // ---------- alles zusammen ----------
 
-export function buildWorld(scene) {
-  scene.add(buildTerrain());
-  scene.add(buildPath());
-  const deko = buildDeko(scene);
+export function buildWorld(szene, T) {
+  const scene = new THREE.Group(); // alles in einer Gruppe, damit sich das Level austauschen lässt
+  szene.add(scene);
+  scene.add(buildTerrain(T));
+  scene.add(buildPath(T));
+  const deko = buildDeko(scene, T);
 
   scene.add(line(0, karoTex(16, 2)));
   scene.add(line(LEN, karoTex(16, 2)));
@@ -499,13 +581,16 @@ export function buildWorld(scene) {
   scene.add(bogen(LEN, schildTex('ZIEL', { karo: true }), 0x4fc3ff, true));
   for (const rest of [1000, 500, 250]) scene.add(schild(LEN - rest, `Ziel ${rest} m`));
 
-  const backdrop = buildBackdrop();
+  const backdrop = buildBackdrop(T);
   scene.add(backdrop);
+  const flocken = buildFlocken(T.flocken);
+  scene.add(flocken);
 
-  /** Blendet weit entfernte Abschnitte aus und zieht Berge und Wolken mit. */
-  function update(d, x, y, z) {
+  /** Blendet weit entfernte Abschnitte aus, zieht Berge und Wolken mit und lässt die Flocken treiben. */
+  function update(d, x, y, z, dt = 0) {
     for (const b of deko.buckets) b.visible = b.userData.d1 > d - 60 && b.userData.d0 < d + 430;
     backdrop.position.set(x, y, z);
+    flocken.userData.update(dt, x, y + 7, z - 14);
   }
 
   /** Baumstämme in der Nähe von Strecke d. */
@@ -514,5 +599,17 @@ export function buildWorld(scene) {
     return [...(deko.trees.get(k - 1) || []), ...(deko.trees.get(k) || []), ...(deko.trees.get(k + 1) || [])];
   }
 
-  return { update, treesNear };
+  /** Räumt das Level wieder ab. */
+  function dispose() {
+    szene.remove(scene);
+    scene.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.material?.map) {
+        o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+  }
+
+  return { update, treesNear, dispose };
 }

@@ -126,7 +126,8 @@ export const sfx = {
     ton(180, 60, 0.25, { type: 'square', vol: 0.16 });
     rausch(0.2, 400, 0.4);
     if (kind === 'schaf') maeh();
-    else if (kind === 'igel' || kind === 'maulwurf') ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+    else if (kind === 'igel' || kind === 'maulwurf' || kind === 'pinguin') ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+    else if (kind === 'schneemann' || kind === 'schneeball') rausch(0.35, 160, 0.5, 0.03); // dumpfes „Pflumpf“
   },
   platsch: (matsch) => {
     rausch(0.35, matsch ? 500 : 1400, 0.4);
@@ -138,6 +139,16 @@ export const sfx = {
     ton(600, 1000, 0.3, { vol: 0.12, delay: 0.3 });
     ton(950, 420, 0.5, { vol: 0.12, delay: 0.6 });
     rausch(0.9, 2600, 0.12);
+  },
+  turbo: () => {
+    // Düse: Rauschen und ein Ton, der hochzieht
+    rausch(0.7, 1800, 0.3);
+    ton(180, 1100, 0.55, { type: 'sawtooth', vol: 0.1 });
+    ton(360, 1700, 0.5, { type: 'triangle', vol: 0.12, delay: 0.06 });
+  },
+  juhu: () => {
+    ton(700, 1250, 0.18, { type: 'triangle', vol: 0.16 });
+    ton(1250, 1050, 0.22, { type: 'triangle', vol: 0.16, delay: 0.18 });
   },
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {
@@ -156,11 +167,22 @@ export function rollen(speed, aufWeg, amBoden) {
 
 // ---------- Melodie ----------
 // Halbtonschritte über C4; null = Pause. 32 Achtel pro Durchlauf.
-const MELODIE = [16, 19, 21, 19, 16, 12, 14, 16, 19, 16, 14, 12, 14, null, 7, null, 16, 19, 21, 24, 21, 19, 16, 19, 14, 16, 14, 12, 12, null, null, null];
-const BASS = [0, 7, 9, 4, 5, 0, 7, 0];
+const LIEDER = {
+  sommer: {
+    melodie: [16, 19, 21, 19, 16, 12, 14, 16, 19, 16, 14, 12, 14, null, 7, null, 16, 19, 21, 24, 21, 19, 16, 19, 14, 16, 14, 12, 12, null, null, null],
+    bass: [0, 7, 9, 4, 5, 0, 7, 0],
+  },
+  // Winter: ruhiger, mit Glöckchen
+  winter: {
+    melodie: [12, 16, 19, 16, 12, 16, 19, null, 14, 17, 21, 17, 14, 17, 21, null, 16, 19, 24, 19, 17, 21, 24, 21, 19, 16, 14, 16, 12, null, null, null],
+    bass: [0, 0, 2, 2, 0, 5, 7, 0],
+    gloeckchen: true,
+  },
+};
 const ACHTEL = 0.21;
 
-export function musik(an) {
+export function musik(an, stil = 'sommer') {
+  const { melodie: MELODIE, bass: BASS, gloeckchen } = LIEDER[stil] || LIEDER.sommer;
   if (musikTimer) {
     clearInterval(musikTimer);
     musikTimer = null;
@@ -176,6 +198,10 @@ export function musik(an) {
       if (m !== null) ton(freq(m, 0), 0, ACHTEL * 0.9, { type: 'triangle', vol: 0.05, delay });
       if (schritt % 4 === 0) ton(freq(BASS[(schritt / 4) % 8], -2), 0, ACHTEL * 1.8, { type: 'sine', vol: 0.09, delay });
       if (schritt % 2 === 1) rausch(0.03, 6000, 0.03, delay);
+      if (gloeckchen && schritt % 2 === 0) {
+        rausch(0.05, 9500, 0.035, delay);
+        if (m !== null && schritt % 4 === 0) ton(freq(m, 2), 0, ACHTEL * 1.6, { vol: 0.025, delay });
+      }
       schritt++;
       naechste += ACHTEL;
     }

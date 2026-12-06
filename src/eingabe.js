@@ -1,10 +1,8 @@
-// Tastatur und Touch-Knöpfe.
+// Tastatur, Touch-Knöpfe und Neigen des Handys. Gesteuert wird nur mit Lenken und Springen.
 
 export const input = {
   left: false,
   right: false,
-  up: false,
-  down: false,
   jumpBuf: 0, // ein Sprung wird kurz vorgemerkt, falls man einen Tick zu früh drückt
   tilt: 0, // Lenkung durch Neigen des Handys, -1 … 1
   tiltAktiv: false,
@@ -61,10 +59,6 @@ const TASTEN = {
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
-  ArrowUp: 'up',
-  KeyW: 'up',
-  ArrowDown: 'down',
-  KeyS: 'down',
 };
 
 /** onKey bekommt 'jump' oder den Tastencode (für Start, Pause, Ton …). */
@@ -73,7 +67,7 @@ export function initInput(onKey) {
     if (TASTEN[e.code]) {
       input[TASTEN[e.code]] = true;
       e.preventDefault();
-    } else if (e.code === 'Space') {
+    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (!e.repeat) {
         input.jumpBuf = 0.18;
@@ -88,7 +82,7 @@ export function initInput(onKey) {
     if (e.code === 'Space') e.preventDefault();
   });
   addEventListener('blur', () => {
-    input.left = input.right = input.up = input.down = false;
+    input.left = input.right = false;
   });
 
   const halten = (id, name) => {

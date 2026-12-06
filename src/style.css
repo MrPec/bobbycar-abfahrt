@@ -70,6 +70,46 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.pille.hops {
+  animation: hops 0.25s ease-out;
+}
+
+.pille.turbo {
+  background: #ffb347;
+}
+
+@keyframes hops {
+  40% {
+    transform: scale(1.22) rotate(-3deg);
+  }
+}
+
+/* Tempo-Striche: feine Strahlen vom Bildrand zur Mitte, die bei hohem Tempo und beim Turbo aufblitzen */
+#linien {
+  position: fixed;
+  inset: -25%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0) 0deg 5deg,
+    rgba(255, 255, 255, 0.95) 5deg 5.7deg,
+    rgba(255, 255, 255, 0) 5.7deg 9.5deg,
+    rgba(255, 255, 255, 0.75) 9.5deg 9.9deg,
+    rgba(255, 255, 255, 0) 9.9deg 12deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 38%, #000 78%);
+  mask-image: radial-gradient(ellipse at center, transparent 38%, #000 78%);
+  animation: linien 0.3s steps(3) infinite;
+}
+
+@keyframes linien {
+  to {
+    transform: rotate(12deg);
+  }
+}
+
 #fortschritt {
   position: absolute;
   right: 22px;
@@ -288,6 +328,74 @@ h2 {
   margin-bottom: 16px;
 }
 
+/* Level-Auswahl */
+#level-wahl {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.karte {
+  display: grid;
+  grid-template: 'bild name' 'bild rekord' / auto auto;
+  column-gap: 8px;
+  align-items: center;
+  text-align: left;
+  font-size: clamp(14px, 1.6vw, 18px);
+  padding: 6px 16px 6px 10px;
+  border-width: 4px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 var(--kontur);
+  opacity: 0.75;
+}
+
+.karte.gewaehlt {
+  background: var(--gelb);
+  opacity: 1;
+}
+
+.karte .bild {
+  grid-area: bild;
+  font-size: 1.9em;
+}
+
+.karte .name {
+  grid-area: name;
+}
+
+.karte .rekord {
+  grid-area: rekord;
+  font-size: 0.74em;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.karte .note {
+  color: #e2a400;
+}
+
+.karte .note i {
+  color: #cfc5ab;
+  font-style: normal;
+}
+
+.knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+button.neben {
+  font-size: clamp(15px, 1.8vw, 20px);
+  padding: 7px 18px;
+  background: var(--creme);
+  box-shadow: 0 5px 0 var(--kontur);
+}
+
 .klein {
   font-size: clamp(13px, 1.4vw, 16px);
   opacity: 0.8;
@@ -489,9 +597,31 @@ button.zweit {
     border-width: 4px;
     box-shadow: 0 5px 0 var(--kontur);
   }
-  button.zweit {
+  button.zweit,
+  button.neben {
     margin-top: 10px;
     font-size: 14px;
+  }
+  button.neben {
+    margin-top: 0;
+    padding: 4px 12px;
+  }
+  .knoepfe {
+    gap: 8px;
+  }
+  #level-wahl {
+    margin: 4px 0 0;
+    gap: 8px;
+  }
+  .karte {
+    font-size: 13px;
+    padding: 1px 10px 1px 6px;
+    border-width: 3px;
+    border-radius: 14px;
+    box-shadow: 0 4px 0 var(--kontur);
+  }
+  .karte .bild {
+    font-size: 1.5em;
   }
   #bewertung {
     font-size: clamp(24px, 11vh, 40px);
@@ -536,6 +666,16 @@ button.zweit {
     white-space: normal;
     width: 80vw;
     text-align: center;
+  }
+}
+
+/* Karten hochkant: Bild über dem Namen, damit zwei nebeneinander passen */
+@media (max-width: 520px) and (orientation: portrait) {
+  .karte {
+    grid-template: 'bild' 'name' 'rekord' / auto;
+    text-align: center;
+    padding: 4px 10px 6px;
+    font-size: 14px;
   }
 }
 

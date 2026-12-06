@@ -1,17 +1,37 @@
 // Die Strecke als reine Mathematik: Wo liegt der Weg, wie hoch ist der Boden?
 // Gefahren wird in Richtung -Z. „d“ ist die zurückgelegte Strecke, also d = -z.
+// Welche Strecke gilt, legt setBahn() fest – die Werte dazu stehen in level.js.
 
 import { smoothstep } from './util.js';
 
-export const LEN = 1500; // Meter vom Start bis ins Ziel
 export const HALF_W = 3.2; // halbe Wegbreite
 export const D_MIN = -60;
-export const D_MAX = LEN + 400;
+export let LEN = 1500; // Meter vom Start bis ins Ziel
+export let D_MAX = LEN + 400;
+
+let B = {
+  len: 1500,
+  gefaelle: 0.16,
+  kurven: [[9, 38, 0.6], [5, 17, 1.9], [3.5, 71, 4.0]],
+  wellen: [[2.6, 45, 1.0], [1.1, 17, 2.2]],
+};
+
+/** Schaltet auf eine andere Strecke um. Danach müssen Welt und Hindernisse neu gebaut werden. */
+export function setBahn(bahn) {
+  B = bahn;
+  LEN = bahn.len;
+  D_MAX = LEN + 400;
+}
+
+const summe = (teile, d) => {
+  let s = 0;
+  for (const [a, l, v] of teile) s += a * Math.sin(d / l + v);
+  return s;
+};
 
 /** Seitliche Lage der Wegmitte bei Strecke d. */
 export function cx(d) {
-  const a = smoothstep(0, 140, d); // der Start ist gerade
-  return a * (9 * Math.sin(d / 38 + 0.6) + 5 * Math.sin(d / 17 + 1.9) + 3.5 * Math.sin(d / 71 + 4.0));
+  return smoothstep(0, 140, d) * summe(B.kurven, d); // der Start ist gerade
 }
 
 export function dcx(d) {
@@ -22,7 +42,7 @@ export function dcx(d) {
 export function base(d) {
   const g = d < LEN ? d : LEN + 50 * (1 - Math.exp(-(d - LEN) / 50));
   const w = d < LEN ? 1 : Math.exp(-(d - LEN) / 40);
-  return -0.16 * g + w * (2.6 * Math.sin(d / 45 + 1.0) + 1.1 * Math.sin(d / 17 + 2.2));
+  return -B.gefaelle * g + w * summe(B.wellen, d);
 }
 
 /** Gefälle in Fahrtrichtung (positiv = bergab). */

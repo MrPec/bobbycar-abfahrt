@@ -84,6 +84,54 @@ const MODELLE = {
       .add(kugel(0.07, 8, 6), 0xff9aa8, { p: [0.24, 0.36, 0.14], s: [1, 0.5, 1.2] })
       .add(kugel(0.07, 8, 6), 0xff9aa8, { p: [-0.24, 0.36, 0.14], s: [1, 0.5, 1.2] }),
 
+  // ---------- Winter ----------
+
+  schneeball: (b) =>
+    b
+      .add(kugel(0.72, 18, 12), 0xf7fbff, { p: [0, 0.62, 0] })
+      .add(kugel(0.36, 14, 10), 0xe6f1fb, { p: [0.72, 0.28, 0.3] })
+      .add(kugel(0.25, 12, 8), 0xf7fbff, { p: [-0.68, 0.18, 0.38] }),
+
+  schneestamm: (b) =>
+    MODELLE.stamm(b)
+      .add(zylinder(0.3, 0.3, 3.7, 12), 0xffffff, { p: [0, 0.5, 0], r: [0, 0, Math.PI / 2], s: [0.75, 1, 1] })
+      .add(knubbel(0.26), 0xffffff, { p: [-1.1, 0.66, 0.02], s: [1.3, 0.6, 1] })
+      .add(knubbel(0.22), 0xf0f7ff, { p: [0.4, 0.68, -0.03], s: [1.4, 0.6, 1] }),
+
+  // Der Pinguin watschelt quer über die Bahn
+  pinguin: (b) =>
+    b
+      .add(kugel(0.32, 16, 12), 0x2d3142, { p: [0, 0.42, 0.02], s: [1, 1.3, 0.95] })
+      .add(kugel(0.25, 14, 10), 0xffffff, { p: [0, 0.38, -0.12], s: [0.95, 1.25, 0.75] })
+      .add(kugel(0.22, 14, 10), 0x2d3142, { p: [0, 0.86, 0] })
+      .add(kugel(0.14, 12, 8), 0xffffff, { p: [0, 0.83, -0.12], s: [1.15, 1, 0.7] })
+      .add(kegel(0.07, 0.2, 8), 0xff9f2e, { p: [0, 0.82, -0.27], r: [-Math.PI / 2, 0, 0] })
+      .add(kugel(0.032, 6, 5), 0x15151c, { p: [0.08, 0.9, -0.2] })
+      .add(kugel(0.032, 6, 5), 0x15151c, { p: [-0.08, 0.9, -0.2] })
+      .add(kugel(0.1, 10, 8), 0x2d3142, { p: [0.33, 0.48, 0], s: [0.35, 1.9, 0.9], r: [0, 0, 0.35] })
+      .add(kugel(0.1, 10, 8), 0x2d3142, { p: [-0.33, 0.48, 0], s: [0.35, 1.9, 0.9], r: [0, 0, -0.35] })
+      .add(kugel(0.11, 10, 8), 0xff9f2e, { p: [0.14, 0.04, -0.1], s: [1, 0.4, 1.5] })
+      .add(kugel(0.11, 10, 8), 0xff9f2e, { p: [-0.14, 0.04, -0.1], s: [1, 0.4, 1.5] }),
+
+  schneemann: (b) => {
+    const schnee = 0xfafdff;
+    const kohle = 0x23232b;
+    b.add(kugel(0.62, 18, 12), schnee, { p: [0, 0.52, 0] })
+      .add(kugel(0.45, 16, 12), schnee, { p: [0, 1.25, 0] })
+      .add(kugel(0.32, 16, 12), schnee, { p: [0, 1.82, 0] })
+      .add(kegel(0.07, 0.36, 8), 0xff8a2a, { p: [0, 1.8, -0.44], r: [-Math.PI / 2, 0, 0] }) // Möhre
+      .add(kugel(0.045, 8, 6), kohle, { p: [0.12, 1.92, -0.28] })
+      .add(kugel(0.045, 8, 6), kohle, { p: [-0.12, 1.92, -0.28] })
+      .add(new THREE.TorusGeometry(0.3, 0.08, 8, 16), 0xd9272e, { p: [0, 1.58, 0], r: [Math.PI / 2, 0, 0] }) // Schal
+      .add(new THREE.BoxGeometry(0.14, 0.42, 0.06), 0xd9272e, { p: [0.2, 1.36, -0.36], r: [0.2, 0, -0.15] })
+      .add(zylinder(0.3, 0.3, 0.05, 14), kohle, { p: [0, 2.1, 0] }) // Hut
+      .add(zylinder(0.2, 0.21, 0.34, 14), kohle, { p: [0, 2.28, 0] })
+      .add(zylinder(0.035, 0.03, 0.8, 6), 0x7a5236, { p: [0.72, 1.42, 0], r: [0, 0, -1.0] }) // Arme
+      .add(zylinder(0.035, 0.03, 0.8, 6), 0x7a5236, { p: [-0.72, 1.42, 0], r: [0, 0, 1.0] });
+    for (const y of [1.05, 1.25, 1.45]) b.add(kugel(0.045, 8, 6), kohle, { p: [0, y, -Math.sqrt(0.45 * 0.45 - (y - 1.25) ** 2) - 0.01] });
+    return b;
+  },
+
   rampe: (b) => {
     const { w, l, h } = RAMPE;
     const x = w / 2;
@@ -104,16 +152,24 @@ const MODELLE = {
   },
 };
 
+// „typ“ bestimmt, wie etwas aufgestellt wird und sich verhält – so kann jedes Level eigene Figuren haben.
+// „gut“ heißt: kein Hindernis, da will man hin.
 const ART = {
-  stein: { r: 0.8, h: 0.85, halfW: 0.85, sink: 0.05, outline: 0.035 },
-  stamm: { r: 0.45, h: 0.62, halfW: 2.05, kippen: true, outline: 0.035 },
-  igel: { r: 0.42, h: 0.5, halfW: 0.5, outline: 0.025 },
-  schaf: { r: 0.75, h: 1.6, halfW: 0.8, outline: 0.035 },
-  maulwurf: { r: 0.55, h: 0.7, halfW: 0.6, sink: 0.04, outline: 0.03 },
-  pfuetze: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
-  oel: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
-  matsch: { r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
-  rampe: { r: 0, h: 0, halfW: 0, kippen: true, outline: 0.035 },
+  stein: { typ: 'brocken', r: 0.8, h: 0.85, halfW: 0.85, sink: 0.05, outline: 0.035 },
+  schneeball: { typ: 'brocken', r: 0.8, h: 0.95, halfW: 0.85, sink: 0.05, outline: 0.035 },
+  stamm: { typ: 'quer', r: 0.45, h: 0.62, halfW: 2.05, kippen: true, outline: 0.035 },
+  schneestamm: { typ: 'quer', r: 0.45, h: 0.66, halfW: 2.05, kippen: true, outline: 0.035 },
+  igel: { typ: 'laeufer', r: 0.42, h: 0.5, halfW: 0.5, outline: 0.025 },
+  pinguin: { typ: 'laeufer', r: 0.42, h: 0.85, halfW: 0.5, outline: 0.028, watschelt: true },
+  schaf: { typ: 'gross', r: 0.75, h: 1.6, halfW: 0.8, outline: 0.035 },
+  schneemann: { typ: 'gross', r: 0.7, h: 2.2, halfW: 0.8, outline: 0.035 },
+  maulwurf: { typ: 'huegel', r: 0.55, h: 0.7, halfW: 0.6, sink: 0.04, outline: 0.03 },
+  pfuetze: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  oel: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  matsch: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  eis: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  turbo: { typ: 'turbo', r: 1.3, h: 0, halfW: 0, kippen: true, gut: true },
+  rampe: { typ: 'rampe', r: 0, h: 0, halfW: 0, kippen: true, outline: 0.035, gut: true },
 };
 
 /**
@@ -121,9 +177,10 @@ const ART = {
  * unregelmäßiger Umriss, dunkler Rand, Glanz und ein paar Spritzer drumherum.
  */
 export const LACHEN = {
-  pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff' }, // Wasser: bremst ein wenig
-  oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f' }, // Öl: das Auto schlingert
-  matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f' }, // Matsch: bremst kräftig
+  pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff', wirkung: 'wasser', doppelt: true }, // bremst ein wenig
+  oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f', wirkung: 'rutsch', doppelt: true }, // das Auto schlingert
+  matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f', wirkung: 'matsch' }, // bremst kräftig
+  eis: { grund: '#5fb6ee', rand: '#1f5f9e', innen: '#8bd0f8', wirkung: 'rutsch', doppelt: true }, // Glatteis: schlingert wie Öl
 };
 
 const lachenTexCache = {};
@@ -213,6 +270,28 @@ function lachenTex(kind, variante) {
     for (const [farbe, dx, dy, r, von, bis] of schlieren) bogen(M + dx, M + dy, r, Math.PI * von, Math.PI * bis, farbe, 12);
     bogen(M - 10, M, 140, Math.PI * 1.1, Math.PI * 1.36, '#ffffff', 11); // Glanz
     punkt(M - 100, M - 108, 6, '#ffffff');
+  } else if (kind === 'eis') {
+    // Spiegelglatt: Glanzstreifen und ein paar Risse
+    klecks(0.5, 30, 25);
+    g.fillStyle = '#b9e6ff';
+    g.fill();
+    bogen(M - 10, M, 130, Math.PI * 1.08, Math.PI * 1.4, '#ffffff', 14);
+    bogen(M - 10, M, 130, Math.PI * 1.47, Math.PI * 1.53, '#ffffff', 14);
+    g.lineWidth = 7;
+    g.strokeStyle = '#f2fbff';
+    for (const [x0, y0, x1, y1, x2, y2] of [
+      [-70, 60, -20, 20, 10, 50],
+      [-20, 20, 30, -30, 80, -20],
+      [40, 90, 70, 50, 120, 40],
+    ]) {
+      g.beginPath();
+      g.moveTo(M + x0, M + y0);
+      g.lineTo(M + x1, M + y1);
+      g.lineTo(M + x2, M + y2);
+      g.stroke();
+    }
+    punkt(M + 85, M - 75, 8, '#ffffff');
+    punkt(M + 110, M - 45, 4, '#ffffff');
   } else {
     bogen(M + 10, M + 10, 105, Math.PI * 0.1, Math.PI * 0.55, '#8f5f3a', 12); // Rührspuren
     bogen(M - 20, M - 10, 70, Math.PI * 0.9, Math.PI * 1.5, '#8f5f3a', 10);
@@ -238,8 +317,51 @@ function lachenTex(kind, variante) {
 const lachenGeo = new THREE.PlaneGeometry(3.3, 2.7).rotateX(-Math.PI / 2);
 let lachenZaehler = 0;
 
+// Turbo-Pfeile: drei Winkel, die in Fahrtrichtung zeigen. Alle teilen sich ein Material und blinken gemeinsam.
+let turboMat = null;
+const turboGeo = new THREE.PlaneGeometry(2.3, 3.5).rotateX(-Math.PI / 2);
+function turboMaterial() {
+  if (turboMat) return turboMat;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 400;
+  const g = c.getContext('2d');
+  g.lineJoin = 'round';
+  ['#fff27a', '#ffc93c', '#ff9d2e'].forEach((farbe, i) => {
+    const y = 26 + i * 114;
+    g.beginPath();
+    g.moveTo(128, y);
+    g.lineTo(234, y + 80);
+    g.lineTo(234, y + 124);
+    g.lineTo(128, y + 46);
+    g.lineTo(22, y + 124);
+    g.lineTo(22, y + 80);
+    g.closePath();
+    g.lineWidth = 16;
+    g.strokeStyle = '#3a2418';
+    g.stroke();
+    g.fillStyle = farbe;
+    g.fill();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  turboMat = new THREE.MeshBasicMaterial({
+    map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  return turboMat;
+}
+
 const geoCache = {};
 function modell(kind) {
+  if (kind === 'turbo') {
+    const g = new THREE.Group();
+    const flaeche = new THREE.Mesh(turboGeo, turboMaterial());
+    flaeche.position.y = 0.09;
+    flaeche.renderOrder = 1;
+    g.add(flaeche);
+    return g;
+  }
   if (LACHEN[kind]) {
     const g = new THREE.Group();
     const flaeche = new THREE.Mesh(
@@ -294,8 +416,8 @@ function sternGeo() {
 
 // ---------- Aufbau ----------
 
-export function buildObstacles(scene) {
-  const rng = mulberry32(20261206);
+export function buildObstacles(scene, level) {
+  const rng = mulberry32(level.saat);
   const group = new THREE.Group();
   scene.add(group);
   const list = [];
@@ -303,7 +425,7 @@ export function buildObstacles(scene) {
   const ramps = [];
 
   function setCircles(o) {
-    if (o.kind === 'stamm') {
+    if (o.typ === 'quer') {
       // Der Stamm liegt quer: fünf Kreise entlang seiner Länge
       const ax = Math.cos(o.yaw);
       const az = -Math.sin(o.yaw);
@@ -325,7 +447,7 @@ export function buildObstacles(scene) {
     if (art.kippen) mesh.rotation.x = -Math.atan(slopeAt(-p.z));
     group.add(mesh);
     const o = {
-      kind, d, lat, x: p.x, z: p.z, yaw: p.yaw, r: art.r, h: art.h, halfW: art.halfW,
+      kind, typ: art.typ, gut: !!art.gut, d, lat, x: p.x, z: p.z, yaw: p.yaw, r: art.r, h: art.h, halfW: art.halfW,
       mesh, active: true, fly: null, phase: rng() * 6.28, lat0: lat,
       home: { pos: mesh.position.clone(), rot: mesh.rotation.clone() },
     };
@@ -353,15 +475,15 @@ export function buildObstacles(scene) {
   }
 
   // Hindernisse entlang der Strecke verteilen – gegen Ende dichter.
-  const arten = ['stein', 'stamm', 'igel', 'schaf', 'pfuetze', 'oel', 'matsch', 'maulwurf'];
-  const gewicht = [2.6, 2.4, 2, 2, 2, 3.2, 1.5, 2];
+  const arten = Object.keys(level.arten);
+  const gewicht = Object.values(level.arten);
 
-  // Schanzen kommen zuerst und fest: vier Stück, jeweils an der geradesten Stelle ihres Abschnitts.
+  // Schanzen kommen zuerst und fest, jeweils an der geradesten Stelle ihres Abschnitts.
   // Davor und dahinter bleibt der Weg frei. Dahinter weit: Bei vollem Tempo landet man erst gut 40 m
   // hinter der Schanze und braucht danach noch Zeit, um auf das nächste Hindernis zu reagieren.
   const FREI_VOR = 18;
   const FREI_NACH = 62;
-  const schanzen = [0.18, 0.4, 0.62, 0.84].map((anteil) => {
+  const schanzen = level.schanzen.map((anteil) => {
     const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
@@ -393,54 +515,57 @@ export function buildObstacles(scene) {
     let kind;
     do {
       let x = rng() * summe;
-      kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || 'stein';
+      kind = arten.find((_, i) => (x -= gewicht[i]) < 0) || arten[0];
     } while (kind === letzte);
     letzte = kind;
+    const typ = ART[kind].typ;
     // Vor einem Stamm muss man springen können: Wer gerade über das Hindernis davor gehüpft ist,
     // soll erst landen und sich fangen dürfen.
-    if (kind === 'stamm' && d - belegt < 32) {
+    if (typ === 'quer' && d - belegt < 32) {
       d = belegt + 32;
       if (zone(d) !== undefined) continue;
     }
-    belegt = Math.max(belegt, d);
+    if (typ !== 'turbo') belegt = Math.max(belegt, d);
     let extra = 0;
     const lat = rand(-1, 1) * (HALF_W - 1.0);
-    switch (kind) {
-      case 'stein':
-        add('stein', d, lat, rand(0, 6));
-        if (rng() < 0.3 + fortschritt * 0.3) dazu('stein', d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+    switch (typ) {
+      case 'brocken':
+        add(kind, d, lat, rand(0, 6));
+        if (rng() < 0.3 + fortschritt * 0.3) dazu(kind, d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
         break;
-      case 'stamm': {
+      case 'quer': {
         const s = seite();
-        add('stamm', d, s * 1.35, rand(-0.12, 0.12));
+        add(kind, d, s * 1.35, rand(-0.12, 0.12));
         starArc(d - 4, s * 1.2, [1.4, 1.95, 1.4], 4); // Belohnung fürs Drüberspringen
         break;
       }
-      case 'igel':
-        add('igel', d, 0);
-        if (fortschritt > 0.45 && rng() < 0.5) dazu('igel', d + 5, 0);
+      case 'laeufer':
+        add(kind, d, 0);
+        if (fortschritt > 0.45 && rng() < 0.5) dazu(kind, d + 5, 0);
         break;
-      case 'schaf':
-        add('schaf', d, lat, Math.PI + rand(-0.6, 0.6)); // Schafe stehen immer allein
+      case 'gross':
+        add(kind, d, lat, Math.PI + rand(-0.6, 0.6)); // Schafe und Schneemänner stehen immer allein
         break;
-      case 'pfuetze':
-      case 'oel':
-      case 'matsch':
+      case 'lache':
         add(kind, d, lat * 0.8, rand(0, 3));
         // Manchmal liegt gleich daneben noch eine – dann hilft nur Springen
-        if (kind !== 'matsch' && rng() < 0.25 + fortschritt * 0.35) add(kind, d + rand(-0.5, 0.5), lat * 0.8 + (lat > 0 ? -1 : 1) * 2.9, rand(0, 3));
+        if (LACHEN[kind].doppelt && rng() < 0.25 + fortschritt * 0.35) add(kind, d + rand(-0.5, 0.5), lat * 0.8 + (lat > 0 ? -1 : 1) * 2.9, rand(0, 3));
         break;
-      case 'maulwurf': {
+      case 'huegel': {
         const s = seite();
-        add('maulwurf', d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (rng() < 0.6) dazu('maulwurf', d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (fortschritt > 0.5 && rng() < 0.5) dazu('maulwurf', d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        add(kind, d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (rng() < 0.6) dazu(kind, d + 7, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        if (fortschritt > 0.5 && rng() < 0.5) dazu(kind, d + 14, s * rand(0.6, 2.2), rand(-0.4, 0.4));
         extra = 8;
         break;
       }
+      case 'turbo':
+        add(kind, d, lat * 0.7);
+        break;
     }
-    const luecke = lerp(30, 19, fortschritt) + rng() * 10 + extra;
-    if (rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
+    // Hinter einem Turbo ist man schneller – dann kommt das nächste Hindernis etwas später
+    const luecke = lerp(level.luecke[0], level.luecke[1], fortschritt) + rng() * 10 + extra + (typ === 'turbo' ? 6 : 0);
+    if (typ !== 'turbo' && rng() < 0.8) starLine(d + luecke * 0.3, rand(-1, 1) * 2.2, 4 + Math.floor(rng() * 2), 3);
     d += luecke;
   }
   starLine(20, 0, 5, 5); // die ersten Sterne zeigen den Weg
@@ -465,6 +590,7 @@ export function buildObstacles(scene) {
   }
 
   function update(dt, t, playerD) {
+    if (turboMat) turboMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 9));
     for (const o of list) {
       // Was weit weg oder schon vorbei ist, muss nicht gezeichnet werden
       const nah = o.d - playerD > -25 && o.d - playerD < 260;
@@ -486,8 +612,8 @@ export function buildObstacles(scene) {
         continue;
       }
       if (!o.active || Math.abs(o.d - playerD) > 160) continue;
-      if (o.kind === 'igel') {
-        // Der Igel wandert gemütlich über den Weg, hin und her
+      if (o.typ === 'laeufer') {
+        // Igel und Pinguin wandern gemütlich über den Weg, hin und her
         const w = t * 0.75 + o.phase;
         o.lat = Math.sin(w) * (HALF_W - 0.8);
         const p = posAt(o.d, o.lat);
@@ -495,6 +621,7 @@ export function buildObstacles(scene) {
         o.z = p.z;
         o.mesh.position.set(p.x, base(-p.z) + Math.abs(Math.sin(t * 9 + o.phase)) * 0.04, p.z);
         o.mesh.rotation.y = p.yaw + (Math.cos(w) > 0 ? -Math.PI / 2 : Math.PI / 2);
+        if (ART[o.kind].watschelt) o.mesh.rotation.z = Math.sin(t * 9 + o.phase) * 0.16;
         o.circles[0].x = p.x;
         o.circles[0].z = p.z;
       } else if (o.kind === 'maulwurf') {
@@ -536,5 +663,12 @@ export function buildObstacles(scene) {
     return null;
   }
 
-  return { list, stars, reset, update, kick, rampFloor };
+  /** Räumt das Level wieder ab. Die Modelle selbst bleiben im Zwischenspeicher. */
+  function dispose() {
+    scene.remove(group);
+    sGeo.dispose();
+    for (const o of list) o.mesh.traverse((m) => m.material?.map && m.material !== turboMat && m.material.dispose());
+  }
+
+  return { list, stars, reset, update, kick, rampFloor, dispose };
 }

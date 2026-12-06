@@ -1,18 +1,19 @@
 // Bennis Bergab-Flitzer – Spielablauf, Fahrphysik, Kamera und Anzeige.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, base, height, frame, slopeAt } from './bahn.js';
-import { buildWorld, himmelTex, HIMMEL_UNTEN } from './welt.js';
+import { LEN, HALF_W, base, height, frame, slopeAt, setBahn } from './bahn.js';
+import { buildWorld, himmelTex } from './welt.js';
+import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
 import { buildFigur } from './figur.js';
 import { Partikel } from './partikel.js';
 import { input, initInput, neigungStarten, TOUCH } from './eingabe.js';
 import * as ton from './ton.js';
-import { clamp, damp } from './util.js';
+import { clamp, damp, smoothstep } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 
-// Zum Ausprobieren: ?auto lässt Benni selbst fahren, ?ff=20 spult 20 Sekunden vor.
+// Zum Ausprobieren: ?auto lässt Benni selbst fahren, ?ff=20 spult 20 Sekunden vor, ?level=schnee wählt das Level.
 const params = new URLSearchParams(location.search);
 const AUTO = params.has('auto');
 const FF = parseFloat(params.get('ff') || '0');
@@ -35,8 +36,10 @@ const FAHR = {
   ausrichten: 2.2, // wie schnell sich das Auto ohne Lenken wieder am Weg ausrichtet
   sprung: 7.8, // Absprunggeschwindigkeit
   schwerkraft: 21,
-  schieben: 5,
-  bremsen: 10,
+  anschub: 7, // mit so viel Tempo geht es bei „Los!“ über die Startlinie
+  turboDauer: 1.4, // Sekunden Schub nach einem Turbo-Pfeil
+  turboSchub: 7, // zusätzliche Beschleunigung in dieser Zeit
+  turboStoss: 3, // … und so viel Tempo gibt es sofort
   radius: 0.55,
 };
 
@@ -56,12 +59,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-scene.background = himmelTex();
-scene.fog = new THREE.Fog(HIMMEL_UNTEN, 90, 400);
+scene.fog = new THREE.Fog(0xffffff, 90, 400);
 
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 3000);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb9e29a, 1.9));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb9e29a, 1.9);
+scene.add(hemi);
 const sonne = new THREE.DirectionalLight(0xfff1d6, 1.9);
 sonne.castShadow = true;
 sonne.shadow.mapSize.set(2048, 2048);
@@ -70,8 +73,6 @@ sonne.shadow.bias = -0.0006;
 sonne.shadow.normalBias = 0.05;
 scene.add(sonne, sonne.target);
 
-const welt = buildWorld(scene);
-const hind = buildObstacles(scene);
 const figur = buildFigur();
 scene.add(figur.root);
 const partikel = new Partikel(scene);
@@ -83,6 +84,36 @@ const schatten = new THREE.Mesh(
 );
 schatten.renderOrder = 2; // über den Lachen zeichnen
 scene.add(schatten);
+
+// ---------- Level ----------
+let level = null;
+let welt = null;
+let hind = null;
+
+/** Baut Strecke, Welt und Hindernisse eines Levels auf und räumt das alte ab. */
+function ladeLevel(nr) {
+  const neu = LEVEL[clamp(nr, 0, LEVEL.length - 1)];
+  if (neu === level) return;
+  level = neu;
+  welt?.dispose();
+  hind?.dispose();
+  setBahn(level.bahn);
+  const T = level.thema;
+  scene.background?.dispose();
+  scene.background = himmelTex(T);
+  scene.fog.color.set(T.nebel);
+  [scene.fog.near, scene.fog.far] = T.nebelWeit;
+  hemi.color.set(T.licht.oben);
+  hemi.groundColor.set(T.licht.unten);
+  hemi.intensity = T.licht.hell;
+  sonne.color.set(T.licht.sonne);
+  sonne.intensity = T.licht.sonneHell;
+  welt = buildWorld(scene, T);
+  hind = buildObstacles(scene, level);
+  figur.muetze(T.muetze);
+  $('hinweis').textContent = level.abseits;
+  localStorage.setItem('bergabflitzer.level', level.id);
+}
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -106,15 +137,16 @@ let zielT = 0;
 let sternSerie = 0;
 let sternSerieT = 0;
 let wackeln = 0;
-let schiebt = false;
 
-const BEST_KEY = 'bergabflitzer.bestzeit';
-const bestzeit = () => parseFloat(localStorage.getItem(BEST_KEY) || '0');
+// Bestzeit und beste Wertung merkt sich der Browser je Level
+const bestzeit = (id = level.id) => parseFloat(localStorage.getItem(`bergabflitzer.best.${id}`) || '0');
+const bestnote = (id = level.id) => parseInt(localStorage.getItem(`bergabflitzer.note.${id}`) || '0', 10);
 
 function reset() {
   Object.assign(pl, {
     x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
+    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1,
   });
   zeit = sterne = rempler = 0;
   sternSerie = 0;
@@ -132,10 +164,31 @@ function zeigeMenu() {
   $('hud').hidden = true;
   $('touch').hidden = true;
   $('countdown').textContent = '';
-  const b = bestzeit();
-  $('bestzeit').textContent = b ? `Bestzeit: ${fmtZeit(b)}` : '';
+  zeichneLevelWahl();
   ton.musik(false);
 }
+
+/** Die Karten zur Auswahl des Levels, mit Bestzeit und bester Wertung. */
+function zeichneLevelWahl() {
+  $('level-wahl').innerHTML = LEVEL.map((l, i) => {
+    const b = bestzeit(l.id);
+    const n = bestnote(l.id);
+    const rekord = b ? `<span class="note">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span> ${fmtZeit(b)}` : 'noch nicht gefahren';
+    return `<button class="karte${l === level ? ' gewaehlt' : ''}" data-nr="${i}"><span class="bild">${l.symbol}</span><span class="name">${l.name}</span><span class="rekord">${rekord}</span></button>`;
+  }).join('');
+}
+
+function waehleLevel(nr) {
+  if (state !== 'menu' || !LEVEL[nr]) return;
+  ladeLevel(nr);
+  reset();
+  camDa = false;
+  zeichneLevelWahl();
+}
+$('level-wahl').addEventListener('click', (e) => {
+  const karte = e.target.closest('.karte');
+  if (karte) waehleLevel(+karte.dataset.nr);
+});
 
 // Solange gefahren wird, soll der Bildschirm nicht ausgehen – beim Neigen berührt man ihn ja kaum.
 async function wachBleiben() {
@@ -176,18 +229,22 @@ function imZiel() {
     partikel.burst(70, pl.x + s * 3.5, pl.y + 4, pl.z - 2, 7, 9, { colors: farben, size: 0.16, life: 2.4, g: 7, drag: 1.2 });
 
   const anteil = sterne / hind.stars.length;
-  const note = zeit <= 80 && anteil >= 0.6 ? 3 : zeit <= 100 || anteil >= 0.4 ? 2 : 1;
+  const W = level.wertung;
+  const note = zeit <= W.drei && anteil >= 0.5 ? 3 : zeit <= W.zwei || anteil >= 0.4 ? 2 : 1;
+  if (note > bestnote()) localStorage.setItem(`bergabflitzer.note.${level.id}`, String(note));
   $('bewertung').innerHTML = '★'.repeat(note) + `<span class="leer">${'★'.repeat(3 - note)}</span>`;
   $('z-zeit').textContent = fmtZeit(zeit);
   $('z-sterne').textContent = `${sterne} von ${hind.stars.length}`;
   $('z-rempler').textContent = rempler === 0 ? 'keiner – super!' : String(rempler);
   const alt = bestzeit();
-  if (!alt || zeit < alt) {
-    localStorage.setItem(BEST_KEY, zeit.toFixed(2));
+  if (!alt || zeit < alt - 0.005) {
+    localStorage.setItem(`bergabflitzer.best.${level.id}`, zeit.toFixed(2));
     $('z-best').textContent = alt ? `Neue Bestzeit! (vorher ${fmtZeit(alt)})` : 'Deine erste Bestzeit!';
   } else {
     $('z-best').textContent = `Bestzeit: ${fmtZeit(alt)}`;
   }
+  const naechstes = LEVEL[(LEVEL.indexOf(level) + 1) % LEVEL.length];
+  $('btn-naechstes').textContent = `${naechstes.symbol} ${naechstes.name}`;
 }
 
 function pause(an) {
@@ -200,7 +257,7 @@ function pause(an) {
   } else if (!an && state === 'pause') {
     state = vorPause;
     $('pause').hidden = true;
-    if (state === 'run') ton.musik(true);
+    if (state === 'run') ton.musik(true, level.thema.musik);
   }
 }
 
@@ -217,12 +274,21 @@ initInput((code) => {
   else if (code === 'KeyP' || code === 'Escape') pause(state !== 'pause');
   else if (code === 'KeyM') ton.toggleMute();
   else if (code === 'KeyR') neustart();
+  else if (/^Digit[1-9]$/.test(code)) waehleLevel(+code.slice(5) - 1);
 });
 $('btn-pause').addEventListener('click', () => pause(state !== 'pause'));
 $('btn-neustart').addEventListener('click', neustart);
 $('btn-start').addEventListener('click', starte);
 $('btn-nochmal').addEventListener('click', starte);
 $('btn-weiter').addEventListener('click', () => pause(false));
+$('btn-naechstes').addEventListener('click', () => {
+  if (state !== 'finish') return;
+  ladeLevel((LEVEL.indexOf(level) + 1) % LEVEL.length);
+  camDa = false;
+  starte();
+});
+$('btn-level').addEventListener('click', zeigeMenu);
+$('btn-level2').addEventListener('click', zeigeMenu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause(true);
   else if (TOUCH && state !== 'menu') wachBleiben();
@@ -236,7 +302,7 @@ function autopilot(d, pathAng, perp) {
   for (const kand of [-2.3, -1.15, 0, 1.15, 2.3]) {
     let frei = 3;
     for (const o of hind.list) {
-      if (!o.active || o.kind === 'rampe') continue;
+      if (!o.active || o.gut) continue;
       const dd = o.d - d;
       if (dd < -1 || dd > 34) continue;
       frei = Math.min(frei, Math.abs(kand - o.lat) - o.halfW - 0.5);
@@ -248,7 +314,7 @@ function autopilot(d, pathAng, perp) {
     }
   }
   for (const o of hind.list) {
-    if (!o.active || o.kind === 'rampe') continue;
+    if (!o.active || o.gut) continue;
     const dd = o.d - d;
     if (dd > 0 && dd < 2 + pl.speed * 0.2 && Math.abs(perp - o.lat) < o.halfW + 0.7 && o.h < 1) sprung = true;
   }
@@ -264,25 +330,19 @@ function fahre(dt, steuerbar) {
   let perp = (pl.x - f.c) * f.n;
   const aufWeg = Math.abs(perp) < HALF_W + 0.2;
 
-  // Eingaben
+  // Eingaben: nur lenken und springen – rollen tut es von allein
   let st = 0;
-  let schieben = false;
-  let bremsen = false;
   let sprung = false;
   if (!steuerbar) {
     // Im Ziel rollt Benni von selbst aus
     st = clamp((pathAng + clamp(-perp * 0.2, -0.4, 0.4) - pl.heading) * 4, -1, 1);
-    bremsen = true;
   } else if (AUTO) {
     ({ st, sprung } = autopilot(d, pathAng, perp));
   } else {
     st = input.steer;
-    schieben = input.up;
-    bremsen = input.down;
     sprung = input.jumpBuf > 0;
   }
   input.jumpBuf = Math.max(0, input.jumpBuf - dt);
-  schiebt = schieben && pl.speed < 14;
 
   // Lenken – in der Luft nur noch halb so stark
   pl.steer = damp(pl.steer, st, 10, dt);
@@ -302,8 +362,8 @@ function fahre(dt, steuerbar) {
   let acc = FAHR.hangkraft * gefaelle - FAHR.luft * pl.speed * pl.speed;
   acc -= (pl.grounded && !aufWeg ? FAHR.rollWiese : FAHR.rollWeg) * pl.speed;
   if (pl.grounded && !aufWeg) acc += Math.max(0, FAHR.wieseMin - pl.speed) * 1.2; // ganz stehen bleibt man nie
-  if (schiebt && pl.grounded) acc += FAHR.schieben;
-  if (bremsen) acc -= steuerbar ? FAHR.bremsen : 14;
+  if (pl.turboT > 0) acc += FAHR.turboSchub * Math.min(1, pl.turboT / 0.4);
+  if (!steuerbar) acc -= 14;
   pl.speed = Math.max(0, pl.speed + acc * dt);
 
   const dirX = Math.sin(pl.heading);
@@ -318,6 +378,8 @@ function fahre(dt, steuerbar) {
   perp = (pl.x - f.c) * f.n;
   pl.y = height(pl.x, pl.z);
 
+  const STAUB = level.thema.staub;
+
   // Springen, Schanzen, Landen
   const rf = hind.rampFloor(pl.x, pl.z);
   if (pl.grounded) {
@@ -327,8 +389,16 @@ function fahre(dt, steuerbar) {
     } else if (pl.rampe && pl.rampe.p > 0.55) {
       pl.grounded = false; // über die Kante der Schanze hinaus
       pl.vhop = clamp(pl.speed * 0.3 + 3, 6.5, 12.5);
+      // Kunststück: einmal um die eigene Achse, genau so lange, wie der Flug dauert
+      pl.trick = Math.random() < 0.5 ? -1 : 1;
+      pl.trickT = 0;
+      pl.trickDauer = (pl.vhop + Math.sqrt(pl.vhop * pl.vhop + 2 * FAHR.schwerkraft * pl.hop)) / FAHR.schwerkraft;
       pl.rampe = null;
       ton.sfx.schanze();
+      if (steuerbar) {
+        ton.sfx.juhu();
+        rufe('Juhuu!');
+      }
     } else {
       pl.hop = 0;
       pl.rampe = null;
@@ -343,32 +413,47 @@ function fahre(dt, steuerbar) {
   } else {
     pl.vhop -= FAHR.schwerkraft * dt;
     pl.hop += pl.vhop * dt;
+    pl.trickT += dt;
     const boden = rf ? rf.h : 0;
     if (pl.hop <= boden && pl.vhop <= 0) {
+      pl.trick = 0;
       pl.squash = clamp(-pl.vhop / 12, 0.25, 1);
       pl.hop = boden;
       pl.vhop = 0;
       pl.grounded = true;
       ton.sfx.landung();
-      partikel.burst(8, pl.x, pl.y + 0.15, pl.z, 3, 1.5, { color: aufWeg ? 0xe6cf9c : 0x8fd672, size: 0.14, life: 0.45, g: 3 });
+      partikel.burst(8, pl.x, pl.y + 0.15, pl.z, 3, 1.5, { colors: aufWeg ? STAUB.weg : STAUB.abseits, size: 0.14, life: 0.45, g: 3 });
     }
   }
 
   // Hindernisse
   for (const o of hind.list) {
-    if (!o.active || Math.abs(o.d - d) > 8 || o.kind === 'rampe') continue;
-    if (LACHEN[o.kind]) {
-      // Wasser, Öl, Matsch: nur wer am Boden hindurchfährt, bekommt es ab – drüberspringen hilft
+    if (!o.active || Math.abs(o.d - d) > 8 || o.typ === 'rampe') continue;
+    if (o.typ === 'turbo') {
+      // Turbo-Pfeile: drüberfahren gibt Schub
+      if (pl.grounded && pl.turboT < FAHR.turboDauer - 0.6 && Math.hypot(pl.x - o.x, pl.z - o.z) < o.r) {
+        pl.turboT = FAHR.turboDauer;
+        pl.speed += FAHR.turboStoss;
+        ton.sfx.turbo();
+        if (steuerbar) rufe('Turbo!');
+        partikel.burst(18, pl.x, pl.y + 0.3, pl.z, 4, 4, { colors: [0xfff27a, 0xffc93c, 0xff9d2e, 0xffffff], size: 0.14, life: 0.6, g: 6 });
+      }
+      continue;
+    }
+    if (o.typ === 'lache') {
+      // Wasser, Öl, Matsch, Eis: nur wer am Boden hindurchfährt, bekommt es ab – drüberspringen hilft
       if (pl.grounded && pl.pfuetzeT <= 0 && Math.hypot(pl.x - o.x, pl.z - o.z) < o.r) {
         pl.pfuetzeT = 0.8;
         const spritzer = { size: 0.13, life: 0.7, g: 16 };
-        if (o.kind === 'oel') {
+        const wirkung = LACHEN[o.kind].wirkung;
+        if (wirkung === 'rutsch') {
           pl.schlingerT = FAHR.schlingerDauer;
           pl.speed *= 0.92;
           ton.sfx.rutsch();
-          rufe('Huiii – rutschig!');
-          partikel.burst(12, pl.x, pl.y + 0.2, pl.z, 3, 3, { ...spritzer, colors: [0x2b2b33, 0x9a6bff, 0x3fd6c8] });
-        } else if (o.kind === 'matsch') {
+          const eis = o.kind === 'eis';
+          rufe(eis ? 'Glatteis!' : 'Huiii – rutschig!');
+          partikel.burst(12, pl.x, pl.y + 0.2, pl.z, 3, 3, { ...spritzer, colors: eis ? [0xffffff, 0xc9ecff, 0x8fc4e6] : [0x2b2b33, 0x9a6bff, 0x3fd6c8] });
+        } else if (wirkung === 'matsch') {
           pl.speed *= 0.5;
           ton.sfx.platsch(true);
           rufe('Matsch!');
@@ -426,19 +511,28 @@ function fahre(dt, steuerbar) {
       sterne++;
       sternSerie = sternSerieT > 0 ? sternSerie + 1 : 0;
       sternSerieT = 1.2;
+      if (sternSerie === 4 && steuerbar) rufe('Super!');
       ton.sfx.stern(sternSerie);
       partikel.burst(9, s.x, s.mesh.position.y, s.z, 3.5, 3, { colors: [0xffd42a, 0xfff3a0, 0xffffff], size: 0.06, life: 0.45, g: 6 });
     }
   }
 
-  // Staub und Grasbüschel
+  // Staub, Grasbüschel oder Schnee – und Funken aus der Düse, solange der Turbo schiebt
   pl.staubT -= dt;
+  if (pl.turboT > 0) {
+    for (let i = 0; i < 2; i++)
+      partikel.spawn(pl.x - dirX * 0.9 + (Math.random() - 0.5) * 0.5, pl.y + pl.hop + 0.35, pl.z - dirZ * 0.9 + (Math.random() - 0.5) * 0.5,
+        -dirX * 4 + (Math.random() - 0.5) * 2, 0.5 + Math.random() * 1.5, -dirZ * 4 + (Math.random() - 0.5) * 2, {
+          color: [0xfff27a, 0xffc93c, 0xff7a2e][Math.floor(Math.random() * 3)], size: 0.16, life: 0.35, g: -2,
+        });
+  }
   if (pl.grounded && pl.staubT <= 0 && pl.speed > 4) {
     pl.staubT = aufWeg ? 0.09 : 0.035;
     const hx = pl.x - dirX * 0.6 + (Math.random() - 0.5) * 0.8;
     const hz = pl.z - dirZ * 0.6 + (Math.random() - 0.5) * 0.8;
+    const farben = aufWeg ? STAUB.weg : STAUB.abseits;
     partikel.spawn(hx, pl.y + 0.1, hz, (Math.random() - 0.5) * 2, 1.2 + Math.random() * (aufWeg ? 1 : 2.5), (Math.random() - 0.5) * 2, {
-      color: aufWeg ? 0xe6cf9c : Math.random() < 0.7 ? 0x7ccf5c : 0x9b6b43,
+      color: farben[Math.floor(Math.random() * farben.length)],
       size: aufWeg ? 0.1 : 0.12,
       life: 0.5,
       g: aufWeg ? 2 : 9,
@@ -451,6 +545,8 @@ function fahre(dt, steuerbar) {
   pl.squash = Math.max(0, pl.squash - dt * 5);
   pl.pfuetzeT -= dt;
   pl.schlingerT = Math.max(0, pl.schlingerT - dt);
+  pl.turboT = Math.max(0, pl.turboT - dt);
+  pl.schubT = Math.max(0, pl.schubT - dt);
   pl.baumT -= dt;
   pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
 
@@ -525,7 +621,7 @@ function kamera(dt) {
     const vx = pl.x - bx * voraus;
     const vz = pl.z - bz * voraus;
     _blick.set(vx, height(vx, vz) + 1.0 + pl.hop * 0.3, vz);
-    fov = 58 + camTempo * 0.36;
+    fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6; // beim Turbo reißt das Bild auf
     rate = state === 'countdown' ? 2.5 : 9;
   }
   if (!camDa) {
@@ -570,7 +666,10 @@ function schritt(dt) {
     }
     if (cd <= 0.1) {
       state = 'run';
-      ton.musik(true);
+      // Ein kräftiger Schubs mit den Füßen – ab dann rollt es von allein
+      pl.speed = FAHR.anschub;
+      pl.schubT = 1.1;
+      ton.musik(true, level.thema.musik);
     }
   } else if (state === 'run') {
     zeit += dt;
@@ -598,6 +697,8 @@ function schritt(dt) {
   r.position.set(pl.x, pl.y + pl.hop, pl.z);
   // Beim Schlingern dreht sich das Auto sichtbar quer
   r.rotation.y = -pl.heading + Math.sin(pl.schlingerT * FAHR.schlingerTakt + 1.2) * 0.55 * Math.min(1, pl.schlingerT / 0.4);
+  // Kunststück nach der Schanze: eine ganze Drehung in der Luft
+  if (pl.trick) r.rotation.y += pl.trick * Math.PI * 2 * smoothstep(0.1, 0.9, pl.trickT / pl.trickDauer);
   let nick = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
   if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
   else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);
@@ -605,7 +706,7 @@ function schritt(dt) {
   r.rotation.z = -pl.steer * 0.07;
   figur.update(dt, {
     t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
-    squash: pl.squash, invuln: pl.invuln, push: schiebt, jubel: state === 'finish',
+    squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
   });
 
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
@@ -621,22 +722,43 @@ function schritt(dt) {
   sonne.target.position.set(gx, gy, gz);
   sonne.position.set(gx - 50, gy + 120, gz + 40);
 
-  welt.update(d, pl.x, pl.y, pl.z);
+  welt.update(d, pl.x, pl.y, pl.z, dt);
   kamera(dt);
 }
 
+let gezeigteSterne = -1;
+let gezeigteLinien = -1;
 function anzeige() {
   if (state === 'menu') return;
-  $('sterne').textContent = sterne;
+  if (sterne !== gezeigteSterne) {
+    // Die Sternen-Anzeige hüpft bei jedem eingesammelten Stern
+    const el = $('sterne');
+    el.textContent = sterne;
+    if (sterne > 0 && gezeigteSterne >= 0) {
+      el.parentElement.classList.remove('hops');
+      void el.offsetWidth;
+      el.parentElement.classList.add('hops');
+    }
+    gezeigteSterne = sterne;
+  }
   $('zeit').textContent = fmtZeit(zeit);
   $('tempo').textContent = Math.round(pl.speed * 2.2);
+  $('tempo').parentElement.classList.toggle('turbo', pl.turboT > 0);
   const p = clamp(-pl.z / LEN, 0, 1) * 100;
   $('fortschritt-balken').style.height = p + '%';
   $('fortschritt-kind').style.top = p + '%';
   $('hinweis').classList.toggle('an', state === 'run' && pl.wieseT > 0.5);
+  // Tempo-Striche am Bildrand: bei hohem Tempo zart, beim Turbo kräftig
+  const linien = state === 'run' ? Math.round((clamp((pl.speed - 26) / 10, 0, 0.5) + clamp(pl.turboT / 0.4, 0, 1) * 0.5) * 20) / 20 : 0;
+  if (linien !== gezeigteLinien) {
+    gezeigteLinien = linien;
+    $('linien').style.opacity = linien;
+  }
 }
 
 // ---------- Los ----------
+const gewuenscht = params.get('level') || localStorage.getItem('bergabflitzer.level');
+ladeLevel(Math.max(0, LEVEL.findIndex((l) => l.id === gewuenscht)));
 zeigeMenu();
 if (AUTO || FF) {
   starte();
@@ -656,7 +778,9 @@ function bild(jetzt) {
 requestAnimationFrame(bild);
 
 window.__spiel = {
-  pl, hind, camera, figur, renderer, input,
+  pl, camera, figur, renderer, input, ladeLevel,
+  get hind() { return hind; },
+  get level() { return level; },
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);

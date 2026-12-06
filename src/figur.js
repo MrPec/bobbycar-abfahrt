@@ -21,6 +21,7 @@ export const FARBEN = {
   wange: 0xff9a9a,
   mund: 0xa5382c,
   wimpel: 0xffa726,
+  muetze: 0x2f8fff,
 };
 
 const GROESSE = 1.28;
@@ -151,6 +152,19 @@ export function buildFigur() {
     .mesh({ outline: 0, shadow: false });
   kopf.add(gesicht);
 
+  // Bommelmütze für den Winter: sitzt schräg auf dem Hinterkopf, der Pony schaut vorne heraus
+  const muetze = new THREE.Group();
+  muetze.rotation.x = 0.3;
+  muetze.add(
+    new Builder()
+      .add(new THREE.SphereGeometry(0.29, 22, 12, 0, Math.PI * 2, 0, 1.35), F.muetze)
+      .add(new THREE.TorusGeometry(0.283, 0.05, 8, 22), F.weiss, { p: [0, 0.064, 0], r: [Math.PI / 2, 0, 0] })
+      .add(kugel(0.1, 12, 10), F.weiss, { p: [0, 0.34, 0] })
+      .mesh({ outline: 0.02 }),
+  );
+  muetze.visible = false;
+  kopf.add(muetze);
+
   // Arme: Drehpunkt an der Schulter, Hände am Lenkrad
   function arm(seite) {
     const g = new THREE.Group();
@@ -222,7 +236,7 @@ export function buildFigur() {
     armL.rotation.z = armHoch * 0.85 + wink;
     armR.rotation.z = -armHoch * 0.85 + wink;
 
-    // Beim Anschieben strampeln die Beine
+    // Beim Anschubsen am Start strampeln die Beine
     tritt = damp(tritt, s.push && s.grounded ? 1 : 0, 10, dt);
     beinPhase += dt * 15;
     beinR.rotation.x = tritt * (-0.45 + Math.sin(beinPhase) * 0.35) + armHoch * 0.2;
@@ -238,5 +252,5 @@ export function buildFigur() {
     root.visible = !(s.invuln > 0 && Math.floor(s.t * 14) % 2 === 0);
   }
 
-  return { root, update };
+  return { root, update, muetze: (an) => (muetze.visible = an) };
 }

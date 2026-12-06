@@ -1,8 +1,14 @@
 # Bennis Bergab-Flitzer
 
-Ein niedliches Browser-Spiel: Benni saust auf seinem Rutschauto einen 1,5 km langen
-Wiesenhang hinunter. Gesehen wird von hinten (Third Person), gelenkt wie in einem
-Kart-Spiel – nur gemütlicher und ohne Verlieren.
+Ein niedliches Browser-Spiel: Benni saust auf seinem Rutschauto den Berg hinunter.
+Gesehen wird von hinten (Third Person), gelenkt wie in einem Kart-Spiel – nur gemütlicher
+und ohne Verlieren. Gesteuert wird nur mit **Lenken und Springen**; rollen tut es von allein.
+
+Es gibt zwei Level, wählbar auf dem Startbildschirm:
+
+- **Sommerwiese** (1,5 km): Steine, Schafe, Igel, Maulwürfe, Pfützen, Öl und Matsch.
+- **Schneeberg** (1,8 km, etwas steiler): Schneebälle, Schneemänner, Pinguine und Glatteis –
+  Benni trägt dort seine Bommelmütze.
 
 - Auf dem **festen Weg** ist man schnell, auf der **Wiese** wird man deutlich langsamer.
 - **Ausweichen** muss man Steinen, Schafen, Igeln (die laufen quer über den Weg),
@@ -10,8 +16,10 @@ Kart-Spiel – nur gemütlicher und ohne Verlieren.
 - Über **Baumstämme** springt man, **Schanzen** schleudern einen hoch in die Luft.
 - Auch über Lachen auf dem Weg kann man springen. Fährt man hindurch, bremst **Wasser**
   ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
+- **Turbo-Pfeile** auf dem Weg geben für einen Moment kräftig Schub.
+- Nach einer Schanze dreht Benni sich in der Luft einmal um sich selbst.
 - **Sterne** sammeln und möglichst schnell ins Ziel kommen. Am Ende gibt es
-  bis zu drei Sterne als Wertung, die Bestzeit merkt sich der Browser.
+  bis zu drei Sterne als Wertung; Bestzeit und beste Wertung merkt sich der Browser je Level.
 
 ## Starten
 
@@ -30,9 +38,8 @@ Webspace kopieren lässt.
 | Taste | Wirkung |
 | --- | --- |
 | `←` `→` oder `A` `D` | lenken |
-| `Leertaste` | springen (auch: Spiel starten) |
-| `↑` oder `W` | mit den Füßen anschieben (hilft bei wenig Tempo) |
-| `↓` oder `S` | bremsen |
+| `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) |
+| `1`, `2` | im Startbildschirm das Level wählen |
 | `P` oder `Esc` | Pause |
 | `M` | Ton an/aus |
 | `R` | Neustart |
@@ -51,25 +58,36 @@ Webspace kopieren lässt.
 | Datei | Inhalt |
 | --- | --- |
 | `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`. |
+| `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe. |
-| `src/welt.js` | Wiese, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken. |
-| `src/hindernisse.js` | Hindernisse, Schanzen und Sterne samt ihrer Verteilung auf der Strecke. |
+| `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken. |
+| `src/hindernisse.js` | Hindernisse, Schanzen, Turbo-Pfeile und Sterne samt ihrer Verteilung auf der Strecke. |
 | `src/figur.js` | Benni und das Rutschauto. Alle Farben stehen oben in `FARBEN`. |
 | `src/toon.js` | Comic-Look: Stufen-Schattierung, Konturen, Baukasten für Formen. |
 | `src/partikel.js` | Staub, Spritzer, Funken, Konfetti. |
 | `src/ton.js` | Geräusche und Melodie, direkt im Browser erzeugt (keine Tondateien). |
-| `src/eingabe.js` | Tastatur und Touch. |
+| `src/eingabe.js` | Tastatur, Touch und Neigen des Handys. |
 
 Es gibt keine Bild-, Modell- oder Tondateien: Alles wird beim Laden aus einfachen
 Formen und Formeln erzeugt. Einzige Abhängigkeit ist [three.js](https://threejs.org).
+
+### Ein weiteres Level bauen
+
+In `src/level.js` einen Eintrag ergänzen: Länge, Gefälle und Kurven der Strecke, ein
+Startwert für den Zufall (`saat`), die Hindernisse mit ihrer Häufigkeit und die Farben.
+Neue Figuren kommen in `src/hindernisse.js` dazu – ein Modell in `MODELLE` und ein Eintrag
+in `ART`, dessen `typ` festlegt, wie sie aufgestellt werden (z. B. `gross` steht allein,
+`laeufer` wandert über den Weg, `quer` liegt quer und will übersprungen werden).
 
 ## Zum Ausprobieren
 
 - `?auto` an die Adresse hängen: Benni fährt von selbst.
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
+- `?level=schnee`: gleich im Schnee-Level starten.
 
 ## Ideen für später
 
-- Mehrere Strecken (Wald, Schnee, Abend) und eine zufällige Strecke pro Tag
+- Weitere Strecken (Wald, Abend, Strand) und eine zufällige Strecke pro Tag
+- Rennen zu viert: erst gegen den eigenen „Geist“, dann online über einen kleinen Vermittlungsdienst
 - Mitfahrer zum Überholen
 - Verschiedene Rutschautos und Mützen zum Freischalten
