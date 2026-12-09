@@ -68,6 +68,7 @@ body {
   min-width: 4.5em;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pille.hops {
@@ -671,6 +672,11 @@ button.zweit {
     gap: 6px;
     left: 62px;
     right: 40px;
+    flex-wrap: wrap;
+  }
+  /* Die Schilde rutschen in eine zweite Zeile, wenn oben kein Platz mehr ist */
+  .pille.schild {
+    order: 9;
   }
   #fortschritt {
     right: 10px;

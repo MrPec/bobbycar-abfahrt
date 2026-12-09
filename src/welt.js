@@ -415,13 +415,21 @@ function buildBruecke(b, S) {
     B.add(new THREE.BoxGeometry(breit, hoch, a.distanceTo(z) + 0.02), farbe, { p: a.clone().add(z).multiplyScalar(0.5).toArray(), q });
   };
 
-  // Planken quer, in drei Holztönen
+  // Planken quer, in drei Holztönen. Jede liegt an beiden Enden auf Höhe des Wegs – in einer Kurve
+  // ist das Gelände quer leicht geneigt, eine waagerechte Planke würde dort im Boden stecken.
   const SCHRITT = 0.8;
+  const BREIT = HALF_W + 0.35;
   for (let d = b.von, i = 0; d < b.bis - 0.01; d += SCHRITT, i++) {
-    const a = pkt(d + 0.03, 0, -0.03);
-    const z = pkt(d + SCHRITT - 0.03, 0, -0.03);
-    const q = new THREE.Quaternion().setFromUnitVectors(VOR, z.clone().sub(a).normalize());
-    B.add(new THREE.BoxGeometry(HALF_W * 2 + 0.7, 0.16, a.distanceTo(z)), S.planken[(i * 7) % 3], { p: a.add(z).multiplyScalar(0.5).toArray(), q });
+    const links = pkt(d + SCHRITT / 2, -BREIT, -0.02);
+    const rechts = pkt(d + SCHRITT / 2, BREIT, -0.02);
+    const a = pkt(d + 0.03, 0, -0.02);
+    const z = pkt(d + SCHRITT - 0.03, 0, -0.02);
+    const quer = rechts.clone().sub(links).normalize();
+    const zurueck = a.clone().sub(z).normalize();
+    const hoch = new THREE.Vector3().crossVectors(zurueck, quer).normalize();
+    zurueck.crossVectors(quer, hoch);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(quer, hoch, zurueck));
+    B.add(new THREE.BoxGeometry(BREIT * 2, 0.16, a.distanceTo(z)), S.planken[(i * 7) % 3], { p: links.add(rechts).multiplyScalar(0.5).toArray(), q });
   }
 
   // Geländer und Längsbalken
@@ -461,6 +469,13 @@ function buildBruecke(b, S) {
   const mesh = B.mesh({ outline: 0.04 });
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  // Dunkle Bahn unter den Planken: Durch die Ritzen sieht man Schatten statt Wiese
+  const unten = new THREE.Mesh(
+    stripGeo(b.von, b.bis, 1, BREIT - 0.05, 0.02, 1),
+    new THREE.MeshBasicMaterial({ color: 0x3a2418, side: THREE.DoubleSide }),
+  );
+  unten.frustumCulled = false;
+  mesh.add(unten);
   return mesh;
 }
 

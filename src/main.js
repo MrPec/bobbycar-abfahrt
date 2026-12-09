@@ -87,11 +87,12 @@ const schatten = new THREE.Mesh(
 schatten.renderOrder = 2; // über den Lachen zeichnen
 scene.add(schatten);
 
-// Schutzschild: eine Seifenblase um Benni, am Rand kräftiger als in der Mitte
-const blase = new THREE.Mesh(
-  new THREE.SphereGeometry(1.3, 28, 18),
+// Schutzschild: Seifenblasen um Benni, am Rand kräftiger als in der Mitte.
+// Jeder angesparte Schild ist eine weitere, größere Blase in eigener Farbe – so sieht man, wie viele man hat.
+const blaseGeo = new THREE.SphereGeometry(1.3, 28, 18);
+const blaseMat = (farbe) =>
   new THREE.ShaderMaterial({
-    uniforms: { farbe: { value: new THREE.Color(0xbdf3ff) }, kraft: { value: 1 } },
+    uniforms: { farbe: { value: new THREE.Color(farbe) }, kraft: { value: 1 } },
     vertexShader: `
       varying vec3 vN;
       varying vec3 vV;
@@ -113,13 +114,14 @@ const blase = new THREE.Mesh(
       }`,
     transparent: true,
     depthWrite: false,
-  }),
-);
-blase.renderOrder = 3;
-blase.visible = false;
-scene.add(blase);
-let blaseEin = 0; // 0…1: die Blase bläst sich auf
-let blasePlatzt = 0; // Sekunden, die sie noch zerplatzt
+  });
+const blasen = [0xbdf3ff, 0xffe27a, 0xffb0d8].map((farbe, i) => {
+  const mesh = new THREE.Mesh(blaseGeo, blaseMat(farbe));
+  mesh.renderOrder = 3 + i;
+  mesh.visible = false;
+  scene.add(mesh);
+  return { mesh, ein: 0, platzt: 0 }; // ein: 0…1 bläst sich auf; platzt: Sekunden, die sie noch zerplatzt
+});
 
 // ---------- Level ----------
 let level = null;
@@ -184,7 +186,7 @@ function reset() {
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, imBach: false, plankeT: 0,
   });
-  blaseEin = blasePlatzt = 0;
+  for (const bl of blasen) bl.ein = bl.platzt = 0;
   zeit = sterne = rempler = 0;
   sternSerie = 0;
   hind.reset();
@@ -597,10 +599,10 @@ function fahre(dt, steuerbar) {
       ton.sfx.stern(sternSerie);
       // Sterne lohnen sich: Je zehn Stück gibt es einen Schutzschild
       if (sterne % FAHR.sterneJeSchild === 0 && pl.schild < FAHR.schildMax) {
+        blasen[pl.schild].ein = 0;
         pl.schild++;
-        blaseEin = 0;
         ton.sfx.schild();
-        if (steuerbar) rufe('Schutzschild!');
+        if (steuerbar) rufe(pl.schild > 1 ? `${pl.schild} Schutzschilde!` : 'Schutzschild!');
       }
       partikel.burst(9, s.x, s.mesh.position.y, s.z, 3.5, 3, { colors: [0xffd42a, 0xfff3a0, 0xffffff], size: 0.06, life: 0.45, g: 6 });
     }
@@ -659,8 +661,7 @@ function rempeln(o, dirX, dirZ) {
     // Der Schutzschild fängt den Rempler ab: kein Tempoverlust, kein Rempler in der Wertung
     pl.schild--;
     pl.invuln = 1;
-    blasePlatzt = 0.3;
-    blaseEin = 0;
+    blasen[pl.schild].platzt = 0.3; // die äußerste Blase zerplatzt
     wackeln = 0.2;
     ton.sfx.plopp();
     rufe('Geschützt!');
@@ -811,16 +812,18 @@ function schritt(dt) {
   });
 
   // Schutzblase: bläst sich auf, wabert leicht und zerplatzt, wenn sie einen Rempler abfängt
-  blasePlatzt = Math.max(0, blasePlatzt - dt);
-  blase.visible = blasePlatzt > 0 || (pl.schild > 0 && state !== 'menu');
-  if (blase.visible) {
-    blaseEin = Math.min(1, blaseEin + dt * 4);
-    const platzt = blasePlatzt / 0.3;
-    const gross = blasePlatzt > 0 ? 1.7 - 0.7 * platzt : (0.4 + 0.6 * blaseEin) * (1 + Math.sin(t * 5) * 0.03);
-    blase.position.set(pl.x, pl.y + pl.hop + 0.8, pl.z);
-    blase.scale.set(gross, gross * (1 + Math.sin(t * 5 + 1.6) * 0.03), gross);
-    blase.material.uniforms.kraft.value = blasePlatzt > 0 ? platzt : 1;
-  }
+  blasen.forEach((bl, i) => {
+    bl.platzt = Math.max(0, bl.platzt - dt);
+    bl.mesh.visible = bl.platzt > 0 || (i < pl.schild && state !== 'menu');
+    if (!bl.mesh.visible) return;
+    bl.ein = Math.min(1, bl.ein + dt * 4);
+    const platzt = bl.platzt / 0.3;
+    const weite = 1 + i * 0.17; // jede weitere Blase liegt außen um die vorige
+    const gross = weite * (bl.platzt > 0 ? 1.6 - 0.6 * platzt : (0.4 + 0.6 * bl.ein) * (1 + Math.sin(t * 5 + i * 2) * 0.03));
+    bl.mesh.position.set(pl.x, pl.y + pl.hop + 0.8, pl.z);
+    bl.mesh.scale.set(gross, gross * (1 + Math.sin(t * 5 + 1.6 + i * 2) * 0.03), gross);
+    bl.mesh.material.uniforms.kraft.value = bl.platzt > 0 ? platzt : 1;
+  });
 
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
   schatten.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(d)), 0, -pl.heading);
@@ -860,7 +863,7 @@ function anzeige() {
   }
   if (pl.schild !== gezeigteSchilde) {
     const el = $('schilde');
-    el.textContent = pl.schild;
+    el.textContent = '🛡️'.repeat(pl.schild); // ein Schild-Zeichen je angespartem Schild
     el.parentElement.hidden = pl.schild === 0;
     if (pl.schild > Math.max(0, gezeigteSchilde)) {
       el.parentElement.classList.remove('hops');
