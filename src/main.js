@@ -1,7 +1,7 @@
 // Bennis Bergab-Flitzer – Spielablauf, Fahrphysik, Kamera und Anzeige.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, base, height, frame, slopeAt, setBahn } from './bahn.js';
+import { LEN, HALF_W, BRUECKEN, base, height, frame, slopeAt, setBahn, brueckeBei } from './bahn.js';
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
@@ -182,7 +182,7 @@ function reset() {
   Object.assign(pl, {
     x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
-    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0,
+    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, imBach: false, plankeT: 0,
   });
   blaseEin = blasePlatzt = 0;
   zeit = sterne = rempler = 0;
@@ -336,7 +336,7 @@ function autopilot(d, pathAng, perp) {
   let ziel = 0;
   let bestWert = -1e9;
   let sprung = false;
-  for (const kand of [-2.3, -1.15, 0, 1.15, 2.3]) {
+  for (const kand of [-3.1, -2.3, -1.15, 0, 1.15, 2.3, 3.1]) {
     let frei = 3;
     for (const o of hind.list) {
       if (!o.active || o.gut) continue;
@@ -416,6 +416,51 @@ function fahre(dt, steuerbar) {
   pl.y = height(pl.x, pl.z);
 
   const STAUB = level.thema.staub;
+
+  // Brücke: Auf den Planken hält das Geländer Benni fest. Wer neben dem Weg ankommt, muss durch die Schlucht.
+  const br = brueckeBei(d);
+  let aufBruecke = false;
+  if (br && Math.abs(perp) < HALF_W + 0.5) {
+    aufBruecke = true;
+    const rand = HALF_W - 0.5;
+    if (Math.abs(perp) > rand) {
+      perp = clamp(perp, -rand, rand);
+      pl.x = f.c + perp / f.n;
+      pl.heading = damp(pl.heading, Math.atan(f.s), 8, dt); // am Geländer entlang
+    }
+    pl.y = base(d);
+    pl.plankeT -= pl.speed * dt;
+    if (pl.grounded && pl.plankeT <= 0) {
+      pl.plankeT = 2.4; // alle paar Planken ein „Tock“
+      ton.sfx.planke();
+    }
+  } else if (br && Math.abs(perp) < HALF_W + 1.5) {
+    // unter der Brücke geht es nicht durch
+    perp = Math.sign(perp) * (HALF_W + 1.5);
+    pl.x = f.c + perp / f.n;
+    pl.y = height(pl.x, pl.z);
+  }
+  // Unten in der Schlucht: durch den Bach – oder im Winter über das Eis
+  const imBach = !!br && !aufBruecke && pl.grounded && pl.y < br.wasser;
+  if (imBach) {
+    const eis = level.thema.wasser.eis;
+    if (eis) pl.y = br.wasser;
+    if (!pl.imBach) {
+      if (eis) {
+        pl.schlingerT = FAHR.schlingerDauer;
+        ton.sfx.rutsch();
+        rufe('Glatteis!');
+      } else {
+        pl.speed *= 0.6;
+        ton.sfx.platsch();
+        rufe('Platsch!');
+        partikel.burst(30, pl.x, br.wasser + 0.1, pl.z, 4, 7, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.14, life: 0.8, g: 16 });
+      }
+    } else if (!eis && pl.staubT <= 0.02 && pl.speed > 2) {
+      partikel.burst(3, pl.x, br.wasser + 0.1, pl.z, 2, 3, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.1, life: 0.5, g: 14 });
+    }
+  }
+  pl.imBach = imBach;
 
   // Springen, Schanzen, Landen
   const rf = hind.rampFloor(pl.x, pl.z);
@@ -865,6 +910,8 @@ window.__spiel = {
   pl, camera, figur, renderer, input, ladeLevel,
   get hind() { return hind; },
   get level() { return level; },
+  get bruecken() { return BRUECKEN; },
+  bahn: { frame, base },
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);

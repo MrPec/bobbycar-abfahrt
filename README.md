@@ -18,6 +18,8 @@ Es gibt zwei Level, wählbar auf dem Startbildschirm:
   ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
 - **Turbo-Pfeile** auf dem Weg geben für einen Moment kräftig Schub.
 - Nach einer Schanze dreht Benni sich in der Luft einmal um sich selbst.
+- In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
+  Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
 - **Sterne** zeigen den freien Weg: Auf ihrer Spur steht nichts im Weg, auch nicht kurz dahinter.
   Je zehn Sterne gibt es einen **Schutzschild** (höchstens drei), der den nächsten Rempler abfängt.
 - Möglichst schnell und mit vielen Sternen ins Ziel kommen. Am Ende gibt es

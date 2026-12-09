@@ -1,11 +1,11 @@
 // Alles, was auf dem Weg liegt, steht oder läuft – und die Sterne zum Einsammeln.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, base, frame, posAt, slopeAt, dcx } from './bahn.js';
+import { LEN, HALF_W, BRUECKEN, base, frame, posAt, slopeAt, dcx } from './bahn.js';
 import { Builder, outlined, vertexToon, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, lerp } from './util.js';
 
-export const RAMPE = { w: 3.2, l: 3.6, h: 1.0 };
+export const RAMPE = { w: 4.2, l: 3.6, h: 1.0 };
 
 // ---------- Modelle (vorne ist -Z) ----------
 
@@ -492,7 +492,17 @@ export function buildObstacles(scene, level) {
     starLine(best + 36, 0, 4, 4); // Sterne in der Landezone
     return best;
   });
-  const zone = (t) => schanzen.find((r) => t > r - FREI_VOR && t < r + FREI_NACH);
+  // Auch auf Brücken und kurz davor und dahinter liegt nichts im Weg – dort gibt es nur Sterne.
+  const BRUECKE_VOR = 16;
+  const BRUECKE_NACH = 26;
+  for (const b of BRUECKEN) starLine(b.von + 4, 0, 8, 4.5);
+  /** Liegt t in einer freien Zone? Dann: die Stelle, an der sie endet. */
+  const zone = (t) => {
+    const r = schanzen.find((r) => t > r - FREI_VOR && t < r + FREI_NACH);
+    if (r !== undefined) return r + FREI_NACH;
+    const b = BRUECKEN.find((b) => t > b.von - BRUECKE_VOR && t < b.bis + BRUECKE_NACH);
+    return b ? b.bis + BRUECKE_NACH : undefined;
+  };
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
   let d = 85;
@@ -523,9 +533,9 @@ export function buildObstacles(scene, level) {
     belegt = Math.max(belegt, t);
   };
   while (d < LEN - 85) {
-    const schanze = zone(d);
-    if (schanze !== undefined) {
-      d = schanze + FREI_NACH + rng() * 6;
+    const ende = zone(d);
+    if (ende !== undefined) {
+      d = ende + rng() * 6;
       continue;
     }
     const fortschritt = d / LEN;
@@ -548,7 +558,7 @@ export function buildObstacles(scene, level) {
         break;
       case 'quer': {
         const s = seite();
-        add(kind, d, s * 1.6, rand(-0.12, 0.12));
+        add(kind, d, s * 2.1, rand(-0.12, 0.12));
         wunsch.push([d - 8, 4, 3.5]); // Sterne zeigen, auf welcher Seite man vorbeikommt
         break;
       }
@@ -567,9 +577,9 @@ export function buildObstacles(scene, level) {
         break;
       case 'huegel': {
         const s = seite();
-        add(kind, d, s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (rng() < 0.5) dazu(kind, d + 8, -s * rand(0.6, 2.2), rand(-0.4, 0.4));
-        if (fortschritt > 0.5 && rng() < 0.4) dazu(kind, d + 16, s * rand(0.6, 2.2), rand(-0.4, 0.4));
+        add(kind, d, s * rand(0.6, 3), rand(-0.4, 0.4));
+        if (rng() < 0.5) dazu(kind, d + 8, -s * rand(0.6, 3), rand(-0.4, 0.4));
+        if (fortschritt > 0.5 && rng() < 0.4) dazu(kind, d + 16, s * rand(0.6, 3), rand(-0.4, 0.4));
         extra = 8;
         break;
       }
@@ -585,12 +595,13 @@ export function buildObstacles(scene, level) {
 
   // Sterne zeigen den freien Weg: Auf der Spur einer Sternenreihe steht nichts – weder neben den Sternen
   // noch in den Metern dahinter. Passt keine Spur, wird die Reihe kürzer oder fällt weg.
-  const SPUREN = [-2.3, -1.55, -0.8, 0, 0.8, 1.55, 2.3];
+  const SPUREN = [-3.1, -2.3, -1.55, -0.8, 0, 0.8, 1.55, 2.3, 3.1];
   const FREI_NACH_STERNEN = 26;
   for (const [von, anzahl, abstand] of wunsch) {
     for (let n = anzahl; n >= 3; n--) {
       const bis = von + (n - 1) * abstand;
       if (schanzen.some((r) => bis > r - FREI_VOR && von < r + FREI_NACH)) break; // dort liegen schon Sterne
+      if (BRUECKEN.some((b) => bis > b.von - BRUECKE_VOR && von < b.bis + BRUECKE_NACH)) break;
       const nah = list.filter((o) => !o.gut && o.d > von - 8 && o.d < bis + FREI_NACH_STERNEN);
       // Igel und Pinguine laufen über die ganze Breite: vor ihnen ist keine Spur sicher
       const frei = SPUREN.filter((lat) => nah.every((o) => o.typ !== 'laeufer' && Math.abs(lat - o.lat) > o.halfW + 1.3));

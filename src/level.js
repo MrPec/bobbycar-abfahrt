@@ -12,6 +12,7 @@ export const LEVEL = [
       gefaelle: 0.16,
       kurven: [[9, 38, 0.6], [5, 17, 1.9], [3.5, 71, 4.0]], // Ausschlag (m), Länge, Versatz
       wellen: [[2.6, 45, 1.0], [1.1, 17, 2.2]], // Kuppen und Senken
+      bruecken: [0.51], // Anteil der Strecke, an dem eine Brücke über eine Schlucht führt
     },
     schanzen: [0.18, 0.4, 0.62, 0.84], // Anteil der Strecke
     // Was wie oft vorkommt
@@ -30,6 +31,8 @@ export const LEVEL = [
       baumTon: [0xffffff, 0xf0ffd6, 0xd8f5e2, 0xfff6c8],
       blumenTon: [0xffffff, 0xfff27a, 0xff9ecb, 0xffb347, 0xc9a7ff, 0xff7a7a],
       berge: 0x8fb4ec,
+      wasser: { farbe: '#4fb4f2', wellen: '#b4e6ff', eis: false }, // der Bach unter der Brücke
+      bruecke: { planken: [0xc48a52, 0xb57b45, 0xd29a61], gelaender: 0xe0563f, balken: 0x8a5c3a, schnee: false },
       kappe: 0.24, // so weit reicht der Schnee an den Bergen herunter
       // Was durch die Luft schwebt: im Sommer ein paar Pusteblumen-Flöckchen
       flocken: { n: 70, farbe: 0xfffbe6, groesse: 0.1, fall: 0.25, wind: 0.9 },
@@ -48,6 +51,7 @@ export const LEVEL = [
       gefaelle: 0.18,
       kurven: [[10, 41, 2.1], [6, 16.5, 0.4], [4, 83, 1.2]],
       wellen: [[3.0, 52, 0.3], [1.3, 21, 1.4]],
+      bruecken: [0.57],
     },
     schanzen: [0.13, 0.3, 0.48, 0.66, 0.84],
     arten: { schneeball: 2.6, schneestamm: 2.4, pinguin: 2.2, schneemann: 2.2, eis: 3.6, turbo: 2.2 },
@@ -65,6 +69,8 @@ export const LEVEL = [
       baumTon: [0xffffff, 0xeef7ff, 0xe3f0f6, 0xf7fbff],
       blumenTon: [0xffffff, 0xe8f3ff, 0xd9eaff],
       berge: 0xa7c0e6,
+      wasser: { farbe: '#a9d8f3', wellen: '#ffffff', eis: true }, // zugefroren
+      bruecke: { planken: [0xb98a5e, 0xa97b50, 0xc79a6c], gelaender: 0xd24b3a, balken: 0x7a5236, schnee: true },
       kappe: 0.45,
       flocken: { n: 650, farbe: 0xffffff, groesse: 0.17, fall: 2.4, wind: 1.6 },
       staub: { weg: [0xffffff, 0xdcefff], abseits: [0xffffff, 0xeaf4ff] },

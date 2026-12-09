@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEN, HALF_W, D_MIN, D_MAX, cx, base, height, posAt } from './bahn.js';
+import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, brueckeBei, cx, base, height, posAt } from './bahn.js';
 import { Builder, gradientMap, vertexToon, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
 
@@ -174,7 +174,7 @@ function buildTerrain(T) {
 }
 
 /** Band, das dem Weg folgt – für den Weg selbst und für Start- und Ziellinie. */
-function stripGeo(d0, d1, step, halfW, lift, vPerMeter) {
+function stripGeo(d0, d1, step, halfW, lift, vPerMeter, ohne = () => false) {
   const rows = Math.round((d1 - d0) / step) + 1;
   const pos = new Float32Array(rows * 2 * 3);
   const uv = new Float32Array(rows * 2 * 2);
@@ -192,6 +192,7 @@ function stripGeo(d0, d1, step, halfW, lift, vPerMeter) {
   }
   const idx = [];
   for (let r = 0; r < rows - 1; r++) {
+    if (ohne(d0 + (r + 0.5) * step)) continue;
     const a = r * 2;
     idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
@@ -205,7 +206,7 @@ function stripGeo(d0, d1, step, halfW, lift, vPerMeter) {
 
 function buildPath(T) {
   const mesh = new THREE.Mesh(
-    stripGeo(D_MIN, D_MAX, 1, HALF_W, 0.05, 1 / 8),
+    stripGeo(D_MIN, D_MAX, 1, HALF_W, 0.05, 1 / 8, (d) => !!brueckeBei(d)), // auf Brücken liegen Planken
     new THREE.MeshToonMaterial({ map: wegTex(T.weg), gradientMap }),
   );
   mesh.receiveShadow = true;
@@ -319,7 +320,11 @@ function buildDeko(scene, T) {
   const lists = Array.from({ length: nBuckets }, () => ({ laub: [], tanne: [], busch: [], blume: [], pilz: [], stein: [] }));
   const trees = new Map(); // Kollisionskreise der Stämme, nach Strecke sortiert
 
-  function put(type, d, side, off, s, tint) {
+  // In der Schlucht unter einer Brücke wächst nichts
+  const imTal = (d, off) => BRUECKEN.some((b) => Math.abs(d - b.mitte) < BRUECKE.lang / 2 && off < 95);
+
+  function put(type, d, side, off, s, tint, ueberall = false) {
+    if (!ueberall && imTal(d, off)) return null;
     const x = cx(d) + side * off;
     const z = -d;
     const b = Math.min(nBuckets - 1, Math.floor((d - D_MIN) / BUCKET));
@@ -335,9 +340,11 @@ function buildDeko(scene, T) {
         const type = rng() < 0.58 ? 'laub' : 'tanne';
         const s = 0.8 + rng() * 0.6 + off * 0.006;
         const p = put(type, dd, side, off, s, GRUEN[Math.floor(rng() * GRUEN.length)]);
-        const key = Math.floor(dd / 20);
-        if (!trees.has(key)) trees.set(key, []);
-        trees.get(key).push({ x: p.x, z: p.z, r: 0.42 * s });
+        if (p) {
+          const key = Math.floor(dd / 20);
+          if (!trees.has(key)) trees.set(key, []);
+          trees.get(key).push({ x: p.x, z: p.z, r: 0.42 * s });
+        }
       }
       if (rng() < 0.22) put('busch', dd, side, HALF_W + 1.9 + rng() * 45, 0.7 + rng() * 0.7, GRUEN[Math.floor(rng() * GRUEN.length)]);
       const blumen = rng() < 0.3 ? 3 : 1;
@@ -347,6 +354,13 @@ function buildDeko(scene, T) {
       if (rng() < 0.05) put('stein', dd, side, HALF_W + 2.2 + rng() * 50, 0.7 + rng() * 1.1, 0xffffff);
     }
   }
+
+  // … außer ein paar Felsbrocken im Bachbett
+  for (const b of BRUECKEN)
+    for (let i = 0; i < 16; i++) {
+      const off = HALF_W + 2.5 + rng() * 42;
+      put('stein', b.mitte + (rng() - 0.5) * 20, rng() < 0.5 ? -1 : 1, off, 1.1 + rng() * 1.6, 0xffffff, true);
+    }
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -382,6 +396,115 @@ function buildDeko(scene, T) {
     buckets.push(group);
   });
   return { buckets, trees };
+}
+
+// ---------- Brücke ----------
+
+const VOR = new THREE.Vector3(0, 0, -1); // Fahrtrichtung
+
+/** Holzbrücke entlang des Wegs: Planken, Geländer, Längsbalken und Stützen bis auf den Grund der Schlucht. */
+function buildBruecke(b, S) {
+  const B = new Builder();
+  const pkt = (d, lat, hoch) => {
+    const p = posAt(d, lat);
+    return new THREE.Vector3(p.x, base(-p.z) + hoch, p.z);
+  };
+  // Balken von a nach b
+  const balken = (a, z, breit, hoch, farbe) => {
+    const q = new THREE.Quaternion().setFromUnitVectors(VOR, z.clone().sub(a).normalize());
+    B.add(new THREE.BoxGeometry(breit, hoch, a.distanceTo(z) + 0.02), farbe, { p: a.clone().add(z).multiplyScalar(0.5).toArray(), q });
+  };
+
+  // Planken quer, in drei Holztönen
+  const SCHRITT = 0.8;
+  for (let d = b.von, i = 0; d < b.bis - 0.01; d += SCHRITT, i++) {
+    const a = pkt(d + 0.03, 0, -0.03);
+    const z = pkt(d + SCHRITT - 0.03, 0, -0.03);
+    const q = new THREE.Quaternion().setFromUnitVectors(VOR, z.clone().sub(a).normalize());
+    B.add(new THREE.BoxGeometry(HALF_W * 2 + 0.7, 0.16, a.distanceTo(z)), S.planken[(i * 7) % 3], { p: a.add(z).multiplyScalar(0.5).toArray(), q });
+  }
+
+  // Geländer und Längsbalken
+  const FELD = 4;
+  for (const seite of [-1, 1]) {
+    const lat = seite * (HALF_W + 0.2);
+    for (let d = b.von; d <= b.bis + 0.01; d += FELD) {
+      const fuss = pkt(d, lat, -0.1);
+      B.add(new THREE.BoxGeometry(0.26, 1.45, 0.26), S.gelaender, { p: [fuss.x, fuss.y + 0.72, fuss.z] });
+      B.add(kugel(0.2, 10, 8), 0xffd23a, { p: [fuss.x, fuss.y + 1.52, fuss.z] });
+      if (d + FELD > b.bis + 0.01) continue;
+      balken(pkt(d, lat, 1.12), pkt(d + FELD, lat, 1.12), 0.16, 0.2, S.gelaender);
+      balken(pkt(d, lat, 0.58), pkt(d + FELD, lat, 0.58), 0.12, 0.16, S.gelaender);
+      if (S.schnee) balken(pkt(d, lat, 1.27), pkt(d + FELD, lat, 1.27), 0.24, 0.12, 0xffffff);
+      balken(pkt(d, seite * (HALF_W - 0.5), -0.3), pkt(d + FELD, seite * (HALF_W - 0.5), -0.3), 0.3, 0.4, S.balken);
+    }
+  }
+
+  // Stützen: je zwei Pfosten mit Querbalken und Streben
+  for (const d of [b.mitte - 10, b.mitte, b.mitte + 10]) {
+    const oben = base(d) - 0.5;
+    const l = posAt(d, -(HALF_W - 0.5));
+    const r = posAt(d, HALF_W - 0.5);
+    for (const p of [l, r]) {
+      const unten = height(p.x, p.z) - 0.6;
+      B.add(zylinder(0.24, 0.3, oben - unten, 8), S.balken, { p: [p.x, (oben + unten) / 2, p.z] });
+    }
+    const a = new THREE.Vector3(l.x, oben - 0.1, l.z);
+    const z = new THREE.Vector3(r.x, oben - 0.1, r.z);
+    balken(a, z, 0.3, 0.34, S.balken);
+    const tief = Math.min(2.6, oben - height(l.x, l.z) - 0.4);
+    if (tief > 1) {
+      balken(new THREE.Vector3(l.x, oben - tief, l.z), z, 0.16, 0.2, S.balken);
+      balken(new THREE.Vector3(r.x, oben - tief, r.z), a, 0.16, 0.2, S.balken);
+    }
+  }
+  const mesh = B.mesh({ outline: 0.04 });
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Der Bach: eine ebene Fläche auf dem Grund der Schlucht. Das Gelände schneidet sie an den Ufern ab. */
+function buildWasser(b, W) {
+  const tex = canvasTex(
+    256,
+    128,
+    (g, w, h) => {
+      const rng = mulberry32(21);
+      g.fillStyle = W.farbe;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = W.wellen;
+      g.lineCap = 'round';
+      for (let i = 0; i < (W.eis ? 9 : 16); i++) {
+        const x = rng() * w;
+        const y = 8 + rng() * (h - 16);
+        const l = 18 + rng() * 34;
+        g.lineWidth = W.eis ? 2 : 3 + rng() * 2;
+        g.globalAlpha = W.eis ? 0.55 : 0.75;
+        g.beginPath();
+        if (W.eis) {
+          // Risse und Schlittschuhspuren
+          g.moveTo(x, y);
+          g.lineTo(x + l * 0.5, y + (rng() - 0.5) * 22);
+          g.lineTo(x + l, y + (rng() - 0.5) * 22);
+        } else {
+          g.moveTo(x, y);
+          g.quadraticCurveTo(x + l / 2, y - 7, x + l, y);
+        }
+        g.stroke();
+      }
+    },
+    true,
+  );
+  tex.repeat.set(14, 2);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(210, BRUECKE.lang).rotateX(-Math.PI / 2),
+    new THREE.MeshToonMaterial({ map: tex, gradientMap }),
+  );
+  mesh.position.set(cx(b.mitte), b.wasser, -b.mitte);
+  mesh.receiveShadow = true;
+  mesh.userData.fliesst = W.eis ? 0 : 0.05;
+  return mesh;
 }
 
 // ---------- Bögen und Schilder ----------
@@ -574,6 +697,9 @@ export function buildWorld(szene, T) {
   scene.add(buildTerrain(T));
   scene.add(buildPath(T));
   const deko = buildDeko(scene, T);
+  const wasser = BRUECKEN.map((b) => buildWasser(b, T.wasser));
+  for (const b of BRUECKEN) scene.add(buildBruecke(b, T.bruecke));
+  scene.add(...wasser);
 
   scene.add(line(0, karoTex(16, 2)));
   scene.add(line(LEN, karoTex(16, 2)));
@@ -591,6 +717,7 @@ export function buildWorld(szene, T) {
     for (const b of deko.buckets) b.visible = b.userData.d1 > d - 60 && b.userData.d0 < d + 430;
     backdrop.position.set(x, y, z);
     flocken.userData.update(dt, x, y + 7, z - 14);
+    for (const w of wasser) w.material.map.offset.x += w.userData.fliesst * dt; // der Bach fließt
   }
 
   /** Baumstämme in der Nähe von Strecke d. */
