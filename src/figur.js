@@ -350,8 +350,7 @@ export function buildFigur(def) {
   // ---------- Auto ----------
   const wagen = new THREE.Group();
   inner.add(wagen);
-  wagen.add(
-    new Builder()
+  const karosse = new Builder()
       .add(kugel(1, 22, 14), def.auto, { p: [0, 0.33, 0], s: [0.37, 0.21, 0.62] })
       .add(kugel(1, 20, 12), def.auto, { p: [0, 0.42, -0.3], s: [0.33, 0.19, 0.34] })
       .add(kugel(1, 20, 12), def.auto, { p: [0, 0.45, 0.42], s: [0.3, 0.2, 0.2] })
@@ -362,8 +361,59 @@ export function buildFigur(def) {
       .add(zylinder(0.03, 0.03, 0.34, 8), DUNKEL, { p: [0, 0.63, -0.22], r: [0.35, 0, 0] }) // Lenksäule
       .add(new THREE.BoxGeometry(0.26, 0.12, 0.03), WEISS, { p: [0, 0.37, 0.61] }) // Nummernschild
       .add(zylinder(0.012, 0.012, 0.95, 6), WEISS, { p: [0.22, 0.95, 0.5] }) // Wimpelstange
+      .mesh({ outline: 0.022 });
+  wagen.add(karosse);
+
+  // ---------- Schlitten: im Schnee steht er an der Stelle des Autos ----------
+  const HOLZ = [0xd9a066, 0xc68a4e];
+  const S = new Builder();
+  for (const sx of [1, -1]) {
+    // Kufe, vorn in zwei Stücken hochgebogen
+    S.add(new THREE.BoxGeometry(0.06, 0.05, 1.2), def.auto, { p: [sx * 0.3, 0.03, 0.05] });
+    S.add(new THREE.BoxGeometry(0.06, 0.05, 0.36), def.auto, { p: [sx * 0.3, 0.13, -0.69], r: [0.65, 0, 0] });
+    S.add(new THREE.BoxGeometry(0.06, 0.05, 0.22), def.auto, { p: [sx * 0.3, 0.31, -0.87], r: [1.25, 0, 0] });
+    for (const z of [-0.28, 0.45]) S.add(new THREE.BoxGeometry(0.05, 0.42, 0.05), def.autoDunkel, { p: [sx * 0.3, 0.25, z] }); // Stützen
+    S.add(new THREE.BoxGeometry(0.05, 0.05, 1.06), HOLZ[1], { p: [sx * 0.3, 0.45, 0.08] }); // Holm
+    S.add(new THREE.BoxGeometry(0.05, 0.36, 0.05), def.autoDunkel, { p: [sx * 0.3, 0.2, -0.53] });
+  }
+  for (let i = 0; i < 5; i++) S.add(new THREE.BoxGeometry(0.105, 0.035, 1.02), HOLZ[i % 2], { p: [-0.24 + i * 0.12, 0.49, 0.09] }); // Latten
+  S.add(kugel(1, 16, 10), def.auto, { p: [0, 0.525, 0.12], s: [0.22, 0.04, 0.26] }) // Sitzkissen
+    .add(zylinder(0.03, 0.03, 0.72, 8), def.autoDunkel, { p: [0, 0.39, -0.53], r: [0, 0, Math.PI / 2] }) // Fußstange
+    .add(zylinder(0.03, 0.03, 0.34, 8), DUNKEL, { p: [0, 0.63, -0.22], r: [0.35, 0, 0] }) // Lenksäule
+    .add(zylinder(0.012, 0.012, 0.95, 6), WEISS, { p: [0.22, 0.95, 0.5] }); // Wimpelstange
+  const schlitten = S.mesh({ outline: 0.022 });
+  schlitten.visible = false;
+  wagen.add(schlitten);
+
+  // ---------- Delfin: im Korallenriff reitet man auf ihm ----------
+  const BLAU = 0x5fa3d9;
+  const BAUCH = 0xeaf6ff;
+  const delfin = new THREE.Group();
+  delfin.add(
+    new Builder()
+      .add(kugel(1, 22, 14), BLAU, { p: [0, 0.3, -0.05], s: [0.3, 0.27, 0.8] })
+      .add(kugel(1, 20, 12), BAUCH, { p: [0, 0.22, -0.1], s: [0.27, 0.21, 0.72] })
+      .add(kugel(0.27, 18, 12), BLAU, { p: [0, 0.36, -0.66], s: [1, 0.92, 1.1] }) // Kopf
+      .add(kugel(1, 14, 10), BLAU, { p: [0, 0.3, -0.98], s: [0.1, 0.06, 0.2] }) // Schnabel
+      .add(kugel(1, 14, 10), BAUCH, { p: [0, 0.25, -0.96], s: [0.09, 0.05, 0.18] })
+      .add(kugel(0.04, 8, 6), DUNKEL, { p: [0.21, 0.41, -0.8] })
+      .add(kugel(0.04, 8, 6), DUNKEL, { p: [-0.21, 0.41, -0.8] })
+      .add(kegel(0.15, 0.4, 4), BLAU, { p: [0, 0.7, -0.14], r: [0.4, Math.PI / 4, 0], s: [0.4, 1, 1] }) // Rückenflosse – daran hält man sich fest
+      .add(kugel(1, 12, 8), BLAU, { p: [0.36, 0.16, -0.32], r: [0, -0.5, -0.5], s: [0.26, 0.04, 0.12] })
+      .add(kugel(1, 12, 8), BLAU, { p: [-0.36, 0.16, -0.32], r: [0, 0.5, 0.5], s: [0.26, 0.04, 0.12] })
+      .add(kugel(1, 16, 10), def.auto, { p: [0, 0.56, 0.12], s: [0.22, 0.045, 0.26] }) // Sattel in der Farbe des Fahrers
       .mesh({ outline: 0.022 }),
   );
+  // Der Schwanz schlägt beim Schwimmen auf und ab
+  const schwanz = new Builder()
+    .add(kugel(1, 14, 10), BLAU, { p: [0, 0, 0.24], s: [0.17, 0.15, 0.42] })
+    .add(kugel(1, 12, 8), BLAU, { p: [0.2, 0, 0.66], r: [0, 0.5, 0], s: [0.24, 0.035, 0.14] })
+    .add(kugel(1, 12, 8), BLAU, { p: [-0.2, 0, 0.66], r: [0, -0.5, 0], s: [0.24, 0.035, 0.14] })
+    .mesh({ outline: 0.022 });
+  schwanz.position.set(0, 0.3, 0.5);
+  delfin.add(schwanz);
+  delfin.visible = false;
+  wagen.add(delfin);
 
   const raeder = [];
   function rad(x, z, vorne) {
@@ -396,6 +446,14 @@ export function buildFigur(def) {
     .add(kugel(0.045, 10, 8), LICHT)
     .mesh({ outline: 0.016 });
   lenkKipp.add(lenkrad);
+  // der Schlitten hat statt des Lenkrads eine Lenkstange mit zwei Griffen
+  const lenkstange = new Builder()
+    .add(new THREE.BoxGeometry(0.3, 0.04, 0.04), DUNKEL)
+    .add(kugel(0.05, 10, 8), def.auto, { p: [0.16, 0, 0] })
+    .add(kugel(0.05, 10, 8), def.auto, { p: [-0.16, 0, 0] })
+    .mesh({ outline: 0.016 });
+  lenkstange.visible = false;
+  lenkKipp.add(lenkstange);
   wagen.add(lenkKipp);
 
   const wimpelGeo = new THREE.BufferGeometry();
@@ -542,8 +600,10 @@ export function buildFigur(def) {
       r.g.rotation.x = spin;
       if (r.vorne) r.g.rotation.y = -s.steer * 0.45;
     }
-    lenkrad.rotation.z = s.steer * 0.9;
+    lenkrad.rotation.z = lenkstange.rotation.z = s.steer * 0.9;
     wagen.rotation.x = 0;
+    schwanz.rotation.x = Math.sin(s.t * 11) * (0.12 + 0.2 * Math.min(1, tempo));
+    schwanz.rotation.y = s.steer * 0.3;
 
     armHoch = damp(armHoch, s.grounded && !s.jubel ? 0 : 1, 12, dt);
     neigung = damp(neigung, s.steer, 8, dt);
@@ -603,7 +663,8 @@ export function buildFigur(def) {
     root.visible = true;
     inner.scale.setScalar(GROESSE);
     wagen.rotation.x = s.nick;
-    lenkrad.rotation.z = 0;
+    lenkrad.rotation.z = lenkstange.rotation.z = 0;
+    schwanz.rotation.set(Math.sin(s.t * 2.2 + def.phase) * 0.1, 0, 0);
     for (const r of raeder) if (r.vorne) r.g.rotation.y = 0;
     wimpel.rotation.y = Math.sin(s.t * 5 + def.phase) * 0.12;
 
@@ -673,6 +734,16 @@ export function buildFigur(def) {
       muetze.visible = an;
       if (schal) schal.visible = an;
       if (haarOben) haarOben.visible = !an;
+    },
+    /** Womit gefahren wird: 'schlitten', 'delfin' oder (sonst) das Rutschauto. */
+    fahrzeug(art) {
+      const rodeln = art === 'schlitten';
+      const auto = !rodeln && art !== 'delfin';
+      schlitten.visible = lenkstange.visible = rodeln;
+      delfin.visible = art === 'delfin';
+      karosse.visible = lenkrad.visible = auto;
+      wimpel.visible = art !== 'delfin';
+      for (const r of raeder) r.g.visible = auto;
     },
     /** Glashelm an (mit der Farbe des Kragens) oder aus. */
     helm(farbe) {

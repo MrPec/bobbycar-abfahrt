@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, brueckeBei, cx, base, height, posAt, slopeAt } from './bahn.js';
+import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, ABSCHNITTE, brueckeBei, randBei, felsBei, cx, base, height, posAt, slopeAt } from './bahn.js';
 import { Builder, gradientMap, vertexToon, glutMat, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
 import { MARKEN as MARKEN1, dekoWueste, dekoTropen } from './kulisse.js';
@@ -128,8 +128,10 @@ function schildTex(text, { karo = false, bg = '#ff6b5e', w = 1024, h = 192, size
 
 // ---------- Boden ----------
 
+const FELS = 0xa9a297; // Felsfarbe, wenn das Level keine nennt
+
 const COLS = (() => {
-  const half = [2.6, 5.2, 8, 11, 14, 17, 20, 24, 28, 32, 37, 43, 50, 60, 72, 86, 102, 120];
+  const half = [2.6, 5.2, 6.4, 8, 9.5, 11, 14, 17, 20, 24, 28, 32, 37, 43, 50, 60, 72, 86, 102, 120]; // am Wegrand dichter: dort stehen Felswände
   return [...half.map((v) => -v).reverse(), 0, ...half];
 })();
 const ROW = 2;
@@ -141,6 +143,7 @@ function buildTerrain(T) {
   const pos = new Float32Array(rows * nc * 3);
   const uv = new Float32Array(rows * nc * 2);
   const col = new Float32Array(rows * nc * 3);
+  const fels = new Float32Array(rows * nc); // 1 = Felswand oder Abhang: dort zeigt der Boden Stein statt Gras
   let i = 0;
   for (let r = 0; r < rows; r++) {
     const d = D_MIN + r * ROW;
@@ -153,9 +156,13 @@ function buildTerrain(T) {
       uv[i * 2] = x / 10;
       uv[i * 2 + 1] = d / 10;
       const far = smoothstep(14, 110, Math.abs(COLS[k])); // die Hänge werden dunkler und kühler
-      col[i * 3] = lerp(1, fern[0], far);
-      col[i * 3 + 1] = lerp(1, fern[1], far);
-      col[i * 3 + 2] = lerp(1, fern[2], far);
+      const f = ABSCHNITTE.length ? felsBei(x, -d) : 0;
+      fels[i] = f;
+      // Fels ist geschichtet: je nach Höhe etwas heller oder dunkler
+      const schicht = 0.84 + 0.2 * Math.sin(pos[i * 3 + 1] * 1.25 + x * 0.06);
+      col[i * 3] = lerp(lerp(1, fern[0], far), schicht, f);
+      col[i * 3 + 1] = lerp(lerp(1, fern[1], far), schicht, f);
+      col[i * 3 + 2] = lerp(lerp(1, fern[2], far), schicht, f);
     }
   }
   const idx = new Uint32Array((rows - 1) * (nc - 1) * 6);
@@ -177,9 +184,23 @@ function buildTerrain(T) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('fels', new THREE.BufferAttribute(fels, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ map: grasTex(T.boden), vertexColors: true, gradientMap }));
+  const mat = new THREE.MeshToonMaterial({ map: grasTex(T.boden), vertexColors: true, gradientMap });
+  // Wo „fels“ gesetzt ist, ersetzt die Felsfarbe das Gras
+  const felsFarbe = new THREE.Color(T.fels ?? FELS);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.felsFarbe = { value: felsFarbe };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', 'attribute float fels;\nvarying float vFels;\n#include <common>')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFels = fels;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'uniform vec3 felsFarbe;\nvarying float vFels;\n#include <common>')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, felsFarbe * vColor.rgb, smoothstep( 0.3, 0.7, vFels ) );');
+  };
+  mat.customProgramCacheKey = () => 'boden-mit-fels';
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
@@ -346,6 +367,7 @@ function buildDeko(scene, T) {
     if (!ueberall && imTal(d, off)) return null;
     const x = cx(d) + side * off;
     const z = -d;
+    if (ABSCHNITTE.length && felsBei(x, z) > 0.2) return null; // an Felswand und Abhang wächst nichts
     if (plaetze.some((p) => Math.hypot(x - p.x, z - p.z) < p.r)) return null;
     const b = Math.min(nBuckets - 1, Math.floor((d - D_MIN) / BUCKET));
     lists[b][type].push({ x, y: height(x, z) - 0.06, z, s, rot: rng() * 6.28, tint });
@@ -422,7 +444,9 @@ function buildDeko(scene, T) {
 
 /** Wo die Bauten eines Levels stehen: [Art, Anteil der Strecke, Seite, Abstand vom Weg, Größe, Drehung]. */
 function markenOrte(T) {
-  return (T.marken || []).map(([art, anteil, seite, weg, gross = 1, dreh = 0]) => {
+  // Zwischen Felswänden und am Abgrund ist kein Platz für Bauten – nur weit draußen bleiben sie stehen
+  const eng = (d) => ABSCHNITTE.some((A) => A.art !== 'steil' && d > A.von - 8 && d < A.bis + 8);
+  return (T.marken || []).filter((m) => m[3] >= 60 || !eng(m[1] * LEN)).map(([art, anteil, seite, weg, gross = 1, dreh = 0]) => {
     const d = anteil * LEN;
     return { art, d, seite, gross, dreh, x: cx(d) + seite * weg, z: -d, platz: MARKEN[art].platz * gross };
   });
@@ -638,7 +662,7 @@ function bogen(d, tex, pfostenFarbe, ballons) {
   return g;
 }
 
-function schild(d, text) {
+function schild(d, text, { size = 82, bg = '#fff3d0' } = {}) {
   const p = posAt(d, HALF_W + 3.2);
   const g = new THREE.Group();
   g.position.set(p.x, height(p.x, p.z), p.z);
@@ -651,10 +675,85 @@ function schild(d, text) {
   );
   const t = new THREE.Mesh(
     new THREE.PlaneGeometry(2.15, 0.86),
-    new THREE.MeshBasicMaterial({ map: schildTex(text, { w: 512, h: 204, size: 82, bg: '#fff3d0' }) }),
+    new THREE.MeshBasicMaterial({ map: schildTex(text, { w: 512, h: 204, size, bg }) }),
   );
   t.position.set(0, 2.2, 0.06);
   g.add(t);
+  return g;
+}
+
+// ---------- Felswände, Abgründe, Steilstücke ----------
+
+const WARNUNG = { klippe: ['Abgrund!', 96], steil: ['Steil bergab!', 64], schlucht: ['Enge Kurve!', 74] };
+
+/** Felsbrocken an den Wänden, Leitpfosten an der Kante und ein Warnschild vor jedem besonderen Abschnitt. */
+function buildAbschnitte(T) {
+  const g = new THREE.Group();
+  if (!ABSCHNITTE.length) return g;
+  const rng = mulberry32(8123);
+  const farbe = new THREE.Color(T.fels ?? FELS);
+  const ton = (k) => farbe.clone().offsetHSL(0, 0, k).getHex();
+  const B = new Builder()
+    .add(knubbel(1), ton(0), { s: [1, 0.85, 0.9] })
+    .add(knubbel(0.62), ton(0.06), { p: [0.75, -0.25, 0.3], r: [0.4, 0.7, 0] })
+    .add(knubbel(0.5), ton(-0.06), { p: [-0.6, -0.3, -0.45], r: [1, 0.2, 0.5] });
+  if (T.deko === 'winter') B.add(knubbel(0.72), 0xffffff, { p: [0, 0.5, 0], s: [1.15, 0.5, 1.05] }); // Schneehaube
+  const brocken = B.geometry();
+  const pfosten = new Builder()
+    .add(zylinder(0.08, 0.1, 0.95, 8), 0xffffff, { p: [0, 0.42, 0] })
+    .add(zylinder(0.105, 0.105, 0.22, 8), 0xe5483a, { p: [0, 0.68, 0] })
+    .geometry();
+
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const p = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  const setze = (geo, liste, kontur) => {
+    if (!liste.length) return;
+    const mesh = new THREE.InstancedMesh(geo, vertexToon, liste.length);
+    liste.forEach((it, i) => {
+      q.setFromEuler(e.set(...it.rot));
+      m.compose(p.set(it.x, it.y, it.z), q, s.setScalar(it.s));
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const rand = new THREE.InstancedMesh(geo, outlineMat(kontur), liste.length);
+    rand.instanceMatrix = mesh.instanceMatrix;
+    g.add(mesh, rand);
+  };
+
+  for (const A of ABSCHNITTE) {
+    const [text, size] = WARNUNG[A.art];
+    g.add(schild(A.von - 26, text, { size, bg: '#ff9d2e' }));
+    const felsen = [];
+    const stangen = [];
+    for (const seite of [-1, 1]) {
+      const art = seite > 0 ? A.rechts : A.links;
+      if (art === 'wand') {
+        for (let d = A.von + 2; d < A.bis - 2; d += 2.3 + rng() * 1.5) {
+          const w = randBei(d, seite).w;
+          if (w < 0.1) continue;
+          // vorn eine Reihe dicht am Weg, dahinter größere Brocken weiter oben in der Wand
+          for (const hinten of rng() < 0.55 ? [0, 1] : [0]) {
+            const gross = (hinten ? 1.7 + rng() * 1.3 : 1.0 + rng() * 0.9) * (0.45 + 0.55 * w);
+            const lat = seite * (HALF_W + 0.35 + gross * 0.95 + (1 - w) * 7 + rng() * 0.7 + hinten * (2.2 + rng() * 2));
+            const o = posAt(d + rng() * 1.5, lat);
+            felsen.push({ x: o.x, y: height(o.x, o.z) + gross * 0.15, z: o.z, s: gross, rot: [rng() * 0.6 - 0.3, rng() * 6.28, rng() * 0.6 - 0.3] });
+          }
+        }
+      } else if (art === 'abgrund') {
+        for (let d = A.von + 5; d < A.bis - 3; d += 7) {
+          if (randBei(d, seite).w < 0.3) continue;
+          const o = posAt(d, seite * (HALF_W + 0.7));
+          stangen.push({ x: o.x, y: height(o.x, o.z) - 0.05, z: o.z, s: 1, rot: [0, 0, 0] });
+        }
+      }
+    }
+    setze(brocken, felsen, 0.025);
+    setze(pfosten, stangen, 0.025);
+  }
   return g;
 }
 
@@ -986,6 +1085,7 @@ export function buildWorld(szene, T) {
   scene.add(bogen(LEN, schildTex('ZIEL', { karo: true }), 0x4fc3ff, true));
   for (const rest of [1000, 500, 250]) scene.add(schild(LEN - rest, `Ziel ${rest} m`));
 
+  scene.add(buildAbschnitte(T));
   const drehend = buildMarken(T, deko);
   const backdrop = buildBackdrop(T);
   scene.add(backdrop);

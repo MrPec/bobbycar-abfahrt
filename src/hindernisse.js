@@ -1,7 +1,7 @@
 // Alles, was auf dem Weg liegt, steht oder läuft – und die Sterne zum Einsammeln.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, BRUECKEN, base, frame, posAt, slopeAt, dcx } from './bahn.js';
+import { LEN, HALF_W, BRUECKEN, ABSCHNITTE, base, frame, posAt, slopeAt, dcx } from './bahn.js';
 import { Builder, outlined, vertexToon, glutMat, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, lerp } from './util.js';
 import { MODELLE2, ART2, GLUT } from './modelle2.js';
@@ -876,8 +876,20 @@ export function buildObstacles(scene, level) {
           const zeitpunkt = (4.2 + (i * 4.5) / leicht) / 23; // Sekunden nach dem Absprung bei mittlerem Tempo
           return 1.5 + 9.9 * zeitpunkt - 10.5 * leicht * zeitpunkt * zeitpunkt;
         });
+  // Besondere Abschnitte: Im Steilstück und in der engen Schlucht liegt nichts im Weg, nur Sterne.
+  // Hinter dem Steilstück ist man sehr schnell – dort bleibt der Weg noch ein gutes Stück frei.
+  const RUHE_VOR = 14;
+  const ruheNach = (A) => (A.art === 'steil' ? 80 : 12);
+  const ruhig = ABSCHNITTE.filter((A) => A.art !== 'klippe');
+  for (const A of ruhig) {
+    if (A.art === 'steil') starLine(A.von + 8, 0, Math.floor((A.lang + 20) / 6), 6);
+    else starLine(A.von + 12, 0, Math.floor((A.lang - 24) / 5), 5);
+  }
+  const amAbgrund = (t) => ABSCHNITTE.some((A) => A.art === 'klippe' && t > A.von - 25 && t < A.bis + 5);
   const schanzen = level.schanzen.map((anteil) => {
-    const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
+    // Schanzen meiden die besonderen Abschnitte: Wer fliegt, kann nicht lenken
+    const gesperrt = (t) => ABSCHNITTE.some((A) => t > A.von - FREI_NACH - 6 && t < A.bis + ruheNach(A) + 8);
+    const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20)) + (gesperrt(t) ? 100 : 0);
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
     add('rampe', best, 0);
@@ -894,7 +906,9 @@ export function buildObstacles(scene, level) {
     const r = schanzen.find((r) => t > r - FREI_VOR && t < r + FREI_NACH);
     if (r !== undefined) return r + FREI_NACH;
     const b = BRUECKEN.find((b) => t > b.von - BRUECKE_VOR && t < b.bis + BRUECKE_NACH);
-    return b ? b.bis + BRUECKE_NACH : undefined;
+    if (b) return b.bis + BRUECKE_NACH;
+    const A = ruhig.find((A) => t > A.von - RUHE_VOR && t < A.bis + ruheNach(A));
+    return A ? A.bis + ruheNach(A) : undefined;
   };
   const rand = (a, b) => lerp(a, b, rng());
   const seite = () => (rng() < 0.5 ? -1 : 1);
@@ -935,6 +949,11 @@ export function buildObstacles(scene, level) {
     const kind = ziehe();
     letzte = kind;
     const typ = ART[kind].typ;
+    // Neben dem Abgrund liegt nichts, auf dem man schlingert – das wäre gemein
+    if (typ === 'lache' && LACHEN[kind].wirkung === 'rutsch' && amAbgrund(d)) {
+      d += 8;
+      continue;
+    }
     // Vor einem Stamm muss man springen können: Wer gerade über das Hindernis davor gehüpft ist,
     // soll erst landen und sich fangen dürfen.
     if (typ === 'quer' && d - belegt < 32) {
@@ -998,6 +1017,7 @@ export function buildObstacles(scene, level) {
       const bis = von + (n - 1) * abstand;
       if (schanzen.some((r) => bis > r - FREI_VOR && von < r + FREI_NACH)) break; // dort liegen schon Sterne
       if (BRUECKEN.some((b) => bis > b.von - BRUECKE_VOR && von < b.bis + BRUECKE_NACH)) break;
+      if (ruhig.some((A) => bis > A.von - RUHE_VOR && von < A.bis + ruheNach(A))) break;
       const nah = list.filter((o) => !o.gut && o.d > von - 8 && o.d < bis + FREI_NACH_STERNEN);
       // Igel und Pinguine laufen über die ganze Breite: vor ihnen ist keine Spur sicher
       const frei = SPUREN.filter((lat) => nah.every((o) => o.typ !== 'laeufer' && Math.abs(lat - o.lat) > o.halfW + 1.3));

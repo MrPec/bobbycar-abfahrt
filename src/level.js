@@ -13,6 +13,14 @@ export const LEVEL = [
       kurven: [[9, 38, 0.6], [5, 17, 1.9], [3.5, 71, 4.0]], // Ausschlag (m), Länge, Versatz
       wellen: [[2.6, 45, 1.0], [1.1, 17, 2.2]], // Kuppen und Senken
       bruecken: [0.51], // Anteil der Strecke, an dem eine Brücke über eine Schlucht führt
+      // Besondere Abschnitte: bei = Anteil der Strecke, lang = Meter.
+      //   steil: fällt zusätzlich um „hoch“ Meter · schlucht: Felswände beidseits, enge Kurve mit Ausschlag „kurve“
+      //   klippe: Abgrund auf einer Seite (seite: 1 = rechts), „tiefe“ Meter tief
+      abschnitte: [
+        { art: 'steil', bei: 0.2267, lang: 60, hoch: 11 },
+        { art: 'schlucht', bei: 0.32, lang: 110, kurve: 8 },
+        { art: 'klippe', bei: 0.7033, lang: 120, seite: 1, tiefe: 18 },
+      ],
     },
     schanzen: [0.18, 0.4, 0.62, 0.84], // Anteil der Strecke
     // Was wie oft vorkommt
@@ -40,6 +48,8 @@ export const LEVEL = [
       muetze: false,
       musik: 'sommer',
       // Bauten am Wegrand: [Art, Anteil der Strecke, Seite, Abstand vom Weg, Größe, Drehung]
+      fels: 0xa9a297, // Farbe der Felswände
+      retter: 'wolke', // wer einen aus dem Abgrund zurück auf den Weg hebt
       marken: [
         ['muehle', 0.06, 1, 15], ['heu', 0.1, -1, 9], ['scheune', 0.22, -1, 18], ['heu', 0.235, -1, 30, 1, 1.2],
         ['muehle', 0.36, -1, 16, 1.1], ['heu', 0.45, 1, 10], ['scheune', 0.66, 1, 17], ['heu', 0.68, 1, 28, 0.9, 0.7],
@@ -58,6 +68,12 @@ export const LEVEL = [
       kurven: [[10, 41, 2.1], [6, 16.5, 0.4], [4, 83, 1.2]],
       wellen: [[3.0, 52, 0.3], [1.3, 21, 1.4]],
       bruecken: [0.57],
+      abschnitte: [
+        { art: 'klippe', bei: 0.0556, lang: 130, seite: -1, tiefe: 24 },
+        { art: 'schlucht', bei: 0.2044, lang: 110, kurve: 10 },
+        { art: 'klippe', bei: 0.3417, lang: 170, seite: 1, tiefe: 30 },
+        { art: 'steil', bei: 0.6944, lang: 75, hoch: 22 },
+      ],
     },
     schanzen: [0.13, 0.3, 0.48, 0.66, 0.84],
     arten: { schneeball: 2.6, schneestamm: 2.4, pinguin: 2.2, schneemann: 2.2, eis: 3.6, turbo: 2.2 },
@@ -82,6 +98,9 @@ export const LEVEL = [
       staub: { weg: [0xffffff, 0xdcefff], abseits: [0xffffff, 0xeaf4ff] },
       muetze: true,
       musik: 'winter',
+      fels: 0x8296b3,
+      retter: 'wolke',
+      fahrzeug: 'schlitten', // im Schnee wird gerodelt
       marken: [
         ['blockhaus', 0.05, -1, 14], ['iglu', 0.12, 1, 11], ['iglu', 0.26, -1, 11], ['blockhaus', 0.36, 1, 15],
         ['iglu', 0.44, 1, 10, 1.15], ['blockhaus', 0.68, -1, 14, 1, 0.3], ['iglu', 0.76, 1, 11], ['iglu', 0.77, 1, 19, 0.8],
@@ -100,6 +119,11 @@ export const LEVEL = [
       kurven: [[11, 44, 3.3], [5, 19, 1.1], [3, 67, 0.2]],
       wellen: [[3.4, 58, 2.0], [1.2, 19, 0.6]],
       bruecken: [0.44],
+      abschnitte: [
+        { art: 'schlucht', bei: 0.1879, lang: 150, kurve: 12 },
+        { art: 'klippe', bei: 0.4958, lang: 160, seite: -1, tiefe: 28 },
+        { art: 'steil', bei: 0.6727, lang: 70, hoch: 20 },
+      ],
     },
     schanzen: [0.15, 0.33, 0.6, 0.8],
     arten: { fels: 2.4, saeule: 2.4, skorpion: 2, kaktus: 2, kamel: 1.6, erdmann: 2, treibsand: 2.4, oel: 2, turbo: 2.2 },
@@ -128,6 +152,8 @@ export const LEVEL = [
       staub: { weg: [0xe6a672, 0xd98f5a], abseits: [0xf0cf85, 0xe0b96a] },
       muetze: false,
       musik: 'wueste',
+      fels: 0xc47f4a,
+      retter: 'teppich',
       marken: [
         ['zelt', 0.022, -1, 12], ['zelt', 0.03, -1, 19, 0.8, 0.5], ['pyramide', 0.075, 1, 78], ['obelisk', 0.1, -1, 9],
         ['saeulen', 0.17, 1, 13], ['sphinx', 0.235, -1, 34], ['pyramide', 0.27, -1, 92, 1.25], ['obelisk', 0.36, 1, 10],
@@ -147,7 +173,12 @@ export const LEVEL = [
       gefaelle: 0.17,
       kurven: [[10, 36, 1.4], [6, 15, 2.6], [4, 90, 0.7]],
       wellen: [[2.8, 40, 0.5], [1.2, 15, 1.9]],
-      bruecken: [0.3, 0.7], // zwei Brücken über Lavaströme
+      bruecken: [0.3, 0.7], // zwei Brücken über Lavaströme,
+      abschnitte: [
+        { art: 'klippe', bei: 0.1714, lang: 170, seite: 1, tiefe: 28 },
+        { art: 'steil', bei: 0.34, lang: 75, hoch: 22 },
+        { art: 'schlucht', bei: 0.7189, lang: 120, kurve: 11 },
+      ],
     },
     schanzen: [0.12, 0.45, 0.58, 0.86],
     arten: { kokos: 2.4, palmstamm: 2.4, krabbe: 2.2, tiki: 2, schildi: 2, banane: 2.6, lava: 2, pfuetze: 1.5, turbo: 2.2 },
@@ -176,6 +207,8 @@ export const LEVEL = [
       staub: { weg: [0xf5e3b0, 0xe6d09a], abseits: [0x3fb85a, 0x3fb85a, 0x7a5230] },
       muetze: false,
       musik: 'tropen',
+      fels: 0x6f5d54,
+      retter: 'wolke',
       marken: [
         ['huette', 0.025, 1, 12], ['totem', 0.04, -1, 8], ['vulkan', 0.11, -1, 72], ['totem', 0.2, 1, 8.5],
         ['huette', 0.24, -1, 13, 1, 0.3], ['vulkan', 0.42, 1, 68, 1.2], ['huette', 0.5, 1, 12], ['huette', 0.515, 1, 20, 0.85, -0.4],
@@ -196,6 +229,11 @@ export const LEVEL = [
       kurven: [[10, 47, 0.9], [5.5, 18, 2.8], [3.5, 77, 1.6]],
       wellen: [[3.2, 61, 1.3], [1.0, 23, 0.4]],
       bruecken: [0.52],
+      abschnitte: [
+        { art: 'klippe', bei: 0.1894, lang: 170, seite: -1, tiefe: 30 },
+        { art: 'steil', bei: 0.4118, lang: 80, hoch: 24 },
+        { art: 'schlucht', bei: 0.7235, lang: 120, kurve: 11 },
+      ],
     },
     schanzen: [0.14, 0.34, 0.68, 0.86],
     arten: { mondstein: 2.4, rohr: 2.2, rover: 2, alien: 2, satellit: 1.6, wurm: 2, krater: 2.4, schleim: 2.2, turbo: 2.2 },
@@ -229,6 +267,8 @@ export const LEVEL = [
       muetze: false,
       helm: 0xf3f5fa, // Raumfahrerhelm
       musik: 'mond',
+      fels: 0x7f8398,
+      retter: 'ufo',
       marken: [
         ['flagge', 0.02, 1, 8], ['station', 0.05, -1, 17], ['rakete', 0.1, 1, 20], ['mondkrater', 0.13, -1, 22], ['schuessel', 0.19, -1, 10],
         ['ufo', 0.25, 1, 15], ['mondkrater', 0.29, 1, 30, 1.3], ['rakete', 0.37, -1, 22, 1.2], ['schuessel', 0.42, 1, 10], ['station', 0.47, 1, 20, 1, 0.3],
@@ -248,6 +288,11 @@ export const LEVEL = [
       kurven: [[9.5, 40, 2.4], [5.5, 16, 0.9], [4, 69, 3.1]],
       wellen: [[2.9, 49, 2.6], [1.1, 18, 1.0]],
       bruecken: [0.48],
+      abschnitte: [
+        { art: 'schlucht', bei: 0.2281, lang: 120, kurve: 10 },
+        { art: 'steil', bei: 0.5363, lang: 65, hoch: 18 },
+        { art: 'klippe', bei: 0.6825, lang: 160, seite: 1, tiefe: 30 },
+      ],
     },
     schanzen: [0.16, 0.36, 0.63, 0.83],
     arten: { seeigel: 2.4, mast: 2.3, kugelfisch: 2.1, krake: 1.8, qualle: 2, aal: 2, algen: 2.3, tinte: 2.2, blubber: 1.8, turbo: 2.2 },
@@ -281,6 +326,9 @@ export const LEVEL = [
       muetze: false,
       helm: 0xe0a83a, // Taucherglocke
       musik: 'riff',
+      fels: 0xcf8296,
+      retter: 'blase',
+      fahrzeug: 'delfin', // unter Wasser reitet man auf einem Delfin
       marken: [
         ['truhe', 0.025, -1, 9], ['riesenmuschel', 0.04, 1, 9], ['wrack', 0.085, 1, 24], ['fische', 0.12, -1, 9], ['anker', 0.17, -1, 9],
         ['uboot', 0.22, 1, 14], ['ruine', 0.27, -1, 13], ['fische', 0.31, 1, 10], ['riesenmuschel', 0.4, -1, 9, 1.2], ['truhe', 0.43, 1, 9],
@@ -300,6 +348,11 @@ export const LEVEL = [
       kurven: [[10.5, 43, 1.7], [6, 17.5, 3.4], [3.5, 80, 0.5]],
       wellen: [[2.7, 47, 1.9], [1.2, 20, 0.2]],
       bruecken: [0.4],
+      abschnitte: [
+        { art: 'schlucht', bei: 0.1952, lang: 120, kurve: 11 },
+        { art: 'klippe', bei: 0.4194, lang: 160, seite: -1, tiefe: 28 },
+        { art: 'steil', bei: 0.6436, lang: 75, hoch: 22 },
+      ],
     },
     schanzen: [0.13, 0.3, 0.6, 0.82],
     arten: { kuerbis: 2.5, zaun: 2.3, katze: 2.1, gespenst: 2, scheuche: 1.7, geistlein: 2, laub: 2.6, netz: 2.2, pfuetze: 1.5, turbo: 2.2 },
@@ -332,6 +385,8 @@ export const LEVEL = [
       muetze: false,
       lampe: 14, // Helligkeit der Laterne am Auto
       musik: 'nacht',
+      fels: 0x55517f,
+      retter: 'geist',
       marken: [
         ['laterne', 0.012, 1, 6.5], ['laterne', 0.012, -1, 6.5], ['kuerbisse', 0.04, -1, 9], ['spukhaus', 0.08, 1, 17], ['eulenbaum', 0.13, -1, 9],
         ['laterne', 0.17, 1, 6.5], ['kuerbisse', 0.21, 1, 9, 1.2], ['laterne', 0.26, -1, 6.5], ['eulenbaum', 0.33, 1, 10, 1.1], ['spukhaus', 0.36, -1, 18, 1.1],

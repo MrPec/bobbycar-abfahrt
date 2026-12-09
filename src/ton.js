@@ -169,6 +169,9 @@ export const sfx = {
     ton(900, 250, 0.3, { vol: 0.1 });
   },
   blubb: () => [300, 420, 560, 760].forEach((f, i) => ton(f, f * 1.6, 0.12, { vol: 0.14, delay: i * 0.07 })), // Blasen steigen auf
+  fall: () => ton(1100, 220, 0.75, { type: 'triangle', vol: 0.16 }), // pfeifend in die Tiefe
+  rettung: () => [392, 523, 659, 784].forEach((f, i) => ton(f, f * 1.02, 0.17, { type: 'triangle', vol: 0.17, delay: i * 0.09 })),
+  schramm: () => rausch(0.14, 600 + Math.random() * 300, 0.3), // an der Felswand entlang
   hallo: () => [523, 784].forEach((f, i) => ton(f, f * 1.12, 0.16, { type: 'triangle', vol: 0.18, delay: i * 0.11 })), // eine Figur winkt
   planke: () => ton(150 + Math.random() * 50, 70, 0.07, { type: 'square', vol: 0.07 }), // Räder auf Holzplanken
   schild: () => [660, 880, 1320].forEach((f, i) => ton(f, 0, 0.32, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),

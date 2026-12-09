@@ -1,15 +1,16 @@
 // Bennis Bergab-Flitzer – Spielablauf, Fahrphysik, Kamera und Anzeige.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, BRUECKEN, base, height, frame, slopeAt, setBahn, brueckeBei } from './bahn.js';
+import { LEN, HALF_W, BRUECKEN, KANTE, base, height, frame, posAt, slopeAt, setBahn, brueckeBei, abschnittBei, randBei } from './bahn.js';
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
 import { buildFigur, FIGUREN } from './figur.js';
+import { buildRetter } from './retter.js';
 import { Partikel } from './partikel.js';
 import { input, initInput, neigungStarten, TOUCH } from './eingabe.js';
 import * as ton from './ton.js';
-import { clamp, damp, smoothstep } from './util.js';
+import { clamp, damp, lerp, smoothstep } from './util.js';
 import { blaseMat } from './toon.js';
 
 const $ = (id) => document.getElementById(id);
@@ -123,6 +124,14 @@ let level = null;
 let welt = null;
 let hind = null;
 let schwerkraft = FAHR.schwerkraft; // auf dem Mond ist sie kleiner
+let retter = null; // hebt einen aus dem Abgrund zurück auf den Weg
+let retterWeg = 0; // Sekunden, in denen er nach getaner Arbeit noch verschwindet
+
+// Sturz in den Abgrund – Sekunden seit dem Sturz: so lange fällt man, dann fängt der Retter einen auf,
+// trägt einen zurück über den Weg und setzt einen ab. Das kostet gut drei Sekunden.
+const STURZ = { fall: 0.75, halt: 1.15, flug: 2.6, ab: 3.0 };
+const ZURUF = { klippe: 'Vorsicht, Abgrund!', steil: 'Festhalten – steil bergab!', schlucht: 'Achtung, enge Kurve!' };
+const RETTER_RUF = { wolke: 'Die Wolke hilft!', geist: 'Huuuh – gerettet!', ufo: 'Hochgebeamt!', teppich: 'Der Teppich hilft!', blase: 'Blubb – gerettet!' };
 
 /** Baut Strecke, Welt und Hindernisse eines Levels auf und räumt das alte ab. */
 function ladeLevel(nr) {
@@ -146,9 +155,16 @@ function ladeLevel(nr) {
   schwerkraft = FAHR.schwerkraft * (level.schwerkraft ?? 1);
   welt = buildWorld(scene, T);
   hind = buildObstacles(scene, level);
+  if (retter) {
+    scene.remove(retter);
+    retter.traverse((o) => o.geometry?.dispose());
+  }
+  retter = buildRetter(T.retter);
+  scene.add(retter);
   for (const f of figuren) {
     f.muetze(T.muetze);
     f.helm(T.helm);
+    f.fahrzeug(T.fahrzeug);
   }
   $('hinweis').textContent = level.abseits;
   localStorage.setItem('bergabflitzer.level', level.id);
@@ -176,6 +192,7 @@ let zielT = 0;
 let sternSerie = 0;
 let sternSerieT = 0;
 let wackeln = 0;
+let stuerze = 0;
 let gruss = 3; // Sekunden, bis am Start wieder jemand von sich aus winkt
 
 // Bestzeit und beste Wertung merkt sich der Browser je Level
@@ -187,7 +204,11 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
+    sturz: null, wandT: 0, ab: null,
   });
+  retterWeg = 0;
+  retter.visible = false;
+  stuerze = 0;
   for (const bl of blasen) bl.ein = bl.platzt = 0;
   zeit = sterne = rempler = 0;
   sternSerie = 0;
@@ -451,6 +472,7 @@ function autopilot(d, pathAng, perp) {
 
 // ---------- Fahren ----------
 function fahre(dt, steuerbar) {
+  if (pl.sturz) return stuerzen(dt);
   let d = -pl.z;
   let f = frame(d);
   const pathAng = Math.atan(f.s);
@@ -503,6 +525,32 @@ function fahre(dt, steuerbar) {
   f = frame(d);
   pl.x = clamp(pl.x, f.c - 44, f.c + 44);
   perp = (pl.x - f.c) * f.n;
+
+  // Besondere Abschnitte: ein Zuruf beim Hineinfahren. Felswände halten das Auto auf dem Weg, am Abgrund fällt man hinunter.
+  const ab = abschnittBei(d);
+  if (ab !== pl.ab) {
+    pl.ab = ab;
+    if (ab && steuerbar) rufe(ZURUF[ab.art]);
+  }
+  const rand = randBei(d, perp);
+  pl.wandT -= dt;
+  if (rand?.art === 'wand') {
+    // am Anfang und Ende des Abschnitts öffnet sich die Wand wie ein Trichter
+    const grenze = HALF_W - 0.35 + (1 - rand.w) * 7;
+    if (Math.abs(perp) > grenze) {
+      perp = Math.sign(perp) * Math.max(grenze, Math.abs(perp) - 25 * dt);
+      pl.x = f.c + perp / f.n;
+      pl.heading = damp(pl.heading, Math.atan(f.s), 6, dt); // an der Wand entlang
+      pl.speed *= Math.exp(-0.45 * dt); // Schrammen bremst ein wenig
+      if (pl.wandT <= 0 && pl.speed > 5 && pl.grounded) {
+        pl.wandT = 0.3;
+        ton.sfx.schramm();
+        partikel.burst(5, pl.x + Math.sign(perp) * 0.5, pl.y + 0.4, pl.z, 2.5, 2.5, { colors: [0xffffff, 0xffd42a, level.thema.fels ?? 0xa9a297], size: 0.1, life: 0.4, g: 8 });
+      }
+    }
+  } else if (rand?.art === 'abgrund' && steuerbar && rand.w > 0.35 && Math.abs(perp) > KANTE.ab + 0.3) {
+    return sturzBeginn(d, f, perp, dirX, dirZ);
+  }
   pl.y = height(pl.x, pl.z);
 
   const STAUB = level.thema.staub;
@@ -760,6 +808,71 @@ function fahre(dt, steuerbar) {
   if (steuerbar && d >= LEN) imZiel();
 }
 
+/** Über die Kante: Das Auto fällt in den Abgrund. */
+function sturzBeginn(d, f, perp, dirX, dirZ) {
+  const seite = Math.sign(perp);
+  const zielD = d + 5; // dort wird man wieder abgesetzt
+  const ziel = posAt(zielD, 0);
+  const v = Math.min(pl.speed, 16) * 0.5;
+  pl.y = base(d) + pl.hop;
+  pl.sturz = {
+    t: 0, seite, roll: 0, von: null,
+    // weiter in Fahrtrichtung und dazu ein Stück von der Kante weg
+    vx: dirX * v + seite * f.n * 5, vy: Math.max(0, pl.vhop), vz: dirZ * v + seite * f.s * f.n * 5,
+    ziel: { x: ziel.x, y: base(zielD), z: ziel.z, yaw: Math.atan(frame(zielD).s) },
+    // die Kamera schwebt über die Kante hinaus und schaut hinunter
+    kamera: new THREE.Vector3(pl.x - dirX * 5 + seite * f.n * 1.5, pl.y + 6.5, pl.z - dirZ * 5 + seite * f.s * f.n * 1.5),
+  };
+  Object.assign(pl, { hop: 0, vhop: 0, grounded: false, rampe: null, trick: 0, schlingerT: 0, turboT: 0, bumpT: 1 });
+  stuerze++;
+  retterWeg = 0;
+  ton.sfx.fall();
+  rufe('Ooooh!');
+}
+
+/** Fallen, aufgefangen werden, zurück auf den Weg – solange lässt sich nicht lenken, und die Uhr läuft weiter. */
+function stuerzen(dt) {
+  const S = pl.sturz;
+  S.t += dt;
+  input.jumpBuf = 0;
+  pl.speed = damp(pl.speed, 0, 3, dt);
+  if (S.t < STURZ.fall) {
+    S.vy -= schwerkraft * dt;
+    pl.x += S.vx * dt;
+    pl.y = Math.max(pl.y + S.vy * dt, height(pl.x, pl.z) + 0.2);
+    pl.z += S.vz * dt;
+    S.roll += S.seite * 4.5 * dt;
+  } else {
+    if (!S.von) {
+      // aufgefangen – das Auto dreht sich auf dem kürzesten Weg wieder gerade
+      S.von = { x: pl.x, y: pl.y, z: pl.z, heading: pl.heading, roll: S.roll, gerade: Math.round(S.roll / (Math.PI * 2)) * Math.PI * 2 };
+      pl.squash = 1;
+      ton.sfx.rettung();
+      rufe(RETTER_RUF[level.thema.retter] || 'Gerettet!');
+      partikel.burst(18, pl.x, pl.y + 0.3, pl.z, 4, 3, { colors: [0xffffff, 0xfff3a0, 0xbdf3ff], size: 0.12, life: 0.6, g: 3 });
+    }
+    const V = S.von;
+    const k = smoothstep(STURZ.halt, STURZ.flug, S.t);
+    // erst hinauf, dann hinüber – sonst ginge es mitten durch die Felskante
+    const kHoch = smoothstep(0, 0.6, k);
+    const kQuer = smoothstep(0.3, 1, k);
+    const federn = S.t < STURZ.halt ? -Math.sin(((S.t - STURZ.fall) / (STURZ.halt - STURZ.fall)) * Math.PI) * 0.5 : 0;
+    const schwebt = 1.3 * (1 - smoothstep(STURZ.flug, STURZ.ab, S.t)); // so hoch über dem Weg, bis abgesetzt wird
+    pl.x = lerp(V.x, S.ziel.x, kQuer);
+    pl.y = lerp(V.y, S.ziel.y + schwebt, kHoch) + federn;
+    pl.z = lerp(V.z, S.ziel.z, kQuer);
+    pl.heading = lerp(V.heading, S.ziel.yaw, kQuer);
+    S.roll = lerp(V.roll, V.gerade, smoothstep(STURZ.fall, STURZ.halt + 0.3, S.t));
+    if (S.t >= STURZ.ab) {
+      pl.sturz = null;
+      Object.assign(pl, { x: S.ziel.x, y: S.ziel.y, z: S.ziel.z, heading: S.ziel.yaw, speed: 4, hop: 0, vhop: 0, grounded: true, invuln: 1.5, schubT: 0.9, squash: 0.6 });
+      retterWeg = 0.45;
+      ton.sfx.landung();
+    }
+  }
+  ton.rollen(0, true, false);
+}
+
 /** Kurzer Ausruf über Bennis Kopf. */
 function rufe(text) {
   const el = $('ruf');
@@ -839,6 +952,12 @@ function kamera(dt) {
     _ziel.set(pl.x + sx * 4.4 + sz * seit, pl.y + 1.7, pl.z + sz * 4.4 - sx * seit);
     // Hochkant liegt die Tafel oben – dann rutscht die Figur im Bild nach unten
     _blick.set(pl.x + sz * seit, pl.y + (W > H ? 0.95 : 1.9), pl.z - sx * seit);
+  } else if (pl.sturz) {
+    // Beim Sturz bleibt die Kamera oben an der Kante und schaut dem Auto nach
+    _ziel.copy(pl.sturz.kamera);
+    _blick.set(pl.x, pl.y + 0.8, pl.z);
+    fov = 60;
+    rate = 4;
   } else {
     const pathAng = Math.atan(frame(-pl.z).s);
     camYaw = damp(camYaw, pl.heading * 0.55 + pathAng * 0.2, 5, dt);
@@ -986,7 +1105,7 @@ function schritt(dt) {
   if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
   else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);
   r.rotation.x = damp(r.rotation.x, nick, 14, dt);
-  r.rotation.z = -pl.steer * 0.07;
+  r.rotation.z = -pl.steer * 0.07 + (pl.sturz ? pl.sturz.roll : 0); // im Sturz überschlägt es sich
   figur.update(dt, {
     t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
     squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
@@ -1008,7 +1127,23 @@ function schritt(dt) {
     bl.mesh.material.uniforms.kraft.value = bl.platzt > 0 ? platzt : 1;
   });
 
-  schatten.visible = !imMenu;
+  // Der Retter kommt kurz vor dem Auffangen heran (die Untertasse von oben, alle anderen von unten)
+  if (pl.sturz) {
+    const da = pl.sturz.t - (STURZ.fall - 0.4);
+    retter.visible = da > 0;
+    const fern = Math.max(0, STURZ.fall - pl.sturz.t) * 9;
+    retter.position.set(pl.x, pl.y + (retter.userData.vonOben ? fern : -fern), pl.z);
+    retter.rotation.y = -pl.heading;
+    retter.scale.setScalar(clamp(da / 0.3, 0.01, 1));
+  } else if (retterWeg > 0) {
+    retterWeg -= dt;
+    retter.position.y += (retter.userData.vonOben ? 9 : -2.5) * dt;
+    retter.scale.setScalar(clamp(retterWeg / 0.45, 0.01, 1));
+    retter.visible = retterWeg > 0;
+  }
+  if (retter.visible) retter.userData.update?.(t);
+
+  schatten.visible = !imMenu && !pl.sturz;
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
   schatten.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(d)), 0, -pl.heading);
   const sk = 1 / (1 + pl.hop * 0.35);
@@ -1106,7 +1241,7 @@ window.__spiel = {
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);
-    Object.assign(pl, { x: f.c + lat, z: -d, speed: 0, heading: Math.atan(f.s), hop: 0, vhop: 0, grounded: true });
+    Object.assign(pl, { x: f.c + lat, z: -d, speed: 0, heading: Math.atan(f.s), hop: 0, vhop: 0, grounded: true, sturz: null });
     camDa = false;
     camTempo = pl.speed;
     state = 'run';
@@ -1123,5 +1258,5 @@ window.__spiel = {
     state = 'pause';
     renderer.render(scene, camera);
   }, get state() { return state; }, get zeit() { return zeit; },
-  get stand() { return { zeit, sterne, rempler, von: hind.stars.length, schild: pl.schild }; },
+  get stand() { return { zeit, sterne, rempler, stuerze, von: hind.stars.length, schild: pl.schild }; },
 };
