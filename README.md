@@ -7,7 +7,7 @@ und ohne Verlieren. Gesteuert wird nur mit **Lenken und Springen**; rollen tut e
 Vor dem Start stehen **Alex, Daniela, Max und Benni** neben ihren Autos. Wer angetippt wird,
 winkt und fährt; die anderen feuern beim Start an. Mit der Tastatur wählen die Pfeiltasten.
 
-Es gibt sieben Level, wählbar auf dem Startbildschirm:
+Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird es steiler und schneller:
 
 - **Sommerwiese** (1,5 km): Steine, Schafe, Igel, Maulwürfe, Pfützen, Öl und Matsch.
   Am Wegrand stehen Windmühlen, Scheunen und Heuballen.
@@ -32,6 +32,10 @@ Es gibt sieben Level, wählbar auf dem Startbildschirm:
   stehen ein Spukhaus, Laternen, Kürbishaufen und ein Eulenbaum; Pilze und Kürbisse leuchten.
   Im Weg sind Kürbisse, Zäune, schwarze Katzen, Gespenster und Vogelscheuchen, dazu nasses Laub
   (rutschig) und Spinnennetze (bremsen).
+- **Alpenpass** (2,3 km, das steilste und schnellste Level): eine Passstraße mit **Serpentinen**. In zwei engen
+  Kehren wendet die Straße und läuft am Berghang hin und her – von jedem Schenkel aus sieht man die anderen
+  über und unter sich. In den Kehren muss man kräftig einlenken, sonst schrammt man an der rot-weißen
+  Leitplanke entlang und wird langsam. Talseitig geht es ohne Planke den Hang hinunter.
 
 - Auf dem **festen Weg** ist man schnell, auf der **Wiese** wird man deutlich langsamer.
 - **Ausweichen** muss man Steinen, Schafen, Igeln (die laufen quer über den Weg),
@@ -51,6 +55,7 @@ Es gibt sieben Level, wählbar auf dem Startbildschirm:
   - **Steilstück**: Es geht sehr steil bergab und wird richtig schnell. Dort und im Auslauf liegt nichts im Weg.
   - **Enge Schlucht**: Felsen links und rechts, dazwischen eine enge S-Kurve. Die Wände halten einen auf dem Weg,
     aber wer an ihnen entlangschrammt, wird langsamer.
+  - **Serpentinen** (Alpenpass): Kehren am Berghang, siehe oben. In den Kehren liegt nichts im Weg, nur Sterne.
 - **Sterne** zeigen den freien Weg: Auf ihrer Spur steht nichts im Weg, auch nicht kurz dahinter.
   Zehn Sterne ergeben einen **Schutzschild**, der den nächsten Rempler abfängt. Man hat einen oder keinen:
   Solange der Schild da ist, zählen weitere Sterne nicht darauf; danach braucht es zehn neue.
@@ -75,7 +80,7 @@ Webspace kopieren lässt.
 | --- | --- |
 | `←` `→` oder `A` `D` | lenken |
 | `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) |
-| `1` bis `7` | im Startbildschirm das Level wählen |
+| `1` bis `8` | im Startbildschirm das Level wählen |
 | `P` oder `Esc` | Pause |
 | `M` | Ton an/aus |
 | `R` | Neustart |
@@ -95,15 +100,15 @@ Webspace kopieren lässt.
 | --- | --- |
 | `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`. |
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
-| `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand und Steilstück. |
-| `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken. |
+| `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand, Steilstück und Serpentinen. |
+| `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken – und der Berghang der Serpentinen. |
 | `src/kulisse.js` | Pflanzen der Wüste und der Tropen und alle Bauten am Wegrand (`MARKEN`): Pyramide, Sphinx, Vulkan, Windmühle, Iglu … |
 | `src/kulisse2.js` | Dasselbe für Mond, Riff und Geisterwald (`MARKEN2`): Rakete, UFO, Wrack, U-Boot, Spukhaus … |
 | `src/hindernisse.js` | Hindernisse, Schanzen, Turbo-Pfeile und Sterne samt ihrer Verteilung auf der Strecke. |
 | `src/modelle2.js` | Die Hindernisse der drei neueren Welten (`MODELLE2`, `ART2`) und ihre leuchtenden Teile (`GLUT`). |
 | `src/figur.js` | Die vier Fahrer mit Rutschauto, Schlitten und Delfin. Maße, Farben und Kleidung jeder Figur stehen oben in `FIGUREN`. |
 | `src/retter.js` | Wer einen aus dem Abgrund holt: Wolke, Gespenst, Untertasse, Teppich, Luftblase. |
-| `src/toon.js` | Comic-Look: Stufen-Schattierung, Konturen, Baukasten für Formen. |
+| `src/toon.js` | Comic-Look: Stufen-Schattierung, Konturen, Baukasten für Formen. Dazu der Shader-Zusatz, der die Welt um die Kehren biegt. |
 | `src/partikel.js` | Staub, Spritzer, Funken, Konfetti. |
 | `src/ton.js` | Geräusche und Melodie, direkt im Browser erzeugt (keine Tondateien). |
 | `src/eingabe.js` | Tastatur, Touch und Neigen des Handys. |
@@ -129,6 +134,17 @@ Besondere Abschnitte stehen als Liste `abschnitte` bei der Strecke des Levels:
 Bauten, die dort stünden, entfallen. Im Thema legen `fels` die Farbe der Felsen, `retter` den Helfer am Abgrund
 und `fahrzeug` (`'schlitten'`, `'delfin'`) das Gefährt fest.
 
+Serpentinen stehen als Liste `serpentinen` daneben: `{ bei: 0.36, kehren: 2, lang: 90, radius: 30, seite: 1 }` –
+`kehren` ist die Anzahl (gerade Zahl), `lang` der Abstand zwischen zwei Kehren, `seite: 1` heißt: die erste
+Kehre geht nach rechts. Gut 300 m davor und dahinter dürfen weder Klippe noch Schlucht noch Brücke liegen.
+
+So funktionieren sie: Das ganze Spiel rechnet weiter auf einer geraden Strecke (jede Stelle ist durch ihre
+Entfernung vom Start und ihren Abstand zur Wegmitte bestimmt). Erst beim Zeichnen biegt ein Zusatz in jedem
+Shader die Welt um die Kehren (`biegeShader` in `src/toon.js`); `ort()` in `src/bahn.js` liefert dieselbe
+Abbildung für Kamera und Licht. Rund um die Kehren ist der Boden der Strecke nur ein schmales Band; den Berg
+dazwischen baut `buildHang()` in `src/welt.js` als eigenes Netz, das fest in der Welt liegt (`fest()`).
+In der Kehre dreht sich die Strecke unter dem Auto weg (`kruemmung()`), deshalb muss man einlenken.
+
 Ein Level kann außerdem die Schwerkraft ändern (`schwerkraft: 0.7` auf dem Mond – die Sterne
 über den Schanzen folgen dann der längeren Flugbahn), allen einen Helm aufsetzen (`helm`) und
 dem Auto eine Laterne geben (`lampe`). Was im Dunkeln leuchten soll, wird ohne Beleuchtung
@@ -138,15 +154,15 @@ gezeichnet: bei Hindernissen als Eintrag in `GLUT`, bei Bauten über die Option 
 
 - `?auto` an die Adresse hängen: Die Figur fährt von selbst.
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
-- `?level=schnee` (oder `wiese`, `wueste`, `tropen`, `mond`, `riff`, `nacht`): gleich in diesem Level starten.
+- `?level=schnee` (oder `wiese`, `wueste`, `tropen`, `mond`, `riff`, `nacht`, `pass`): gleich in diesem Level starten.
 - `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
 
 ## Ideen für später
 
 - Weitere Strecken (Strand, Stadt, Süßigkeitenland) und eine zufällige Strecke pro Tag
-- Echte Serpentinen, bei denen man die schon gefahrene Strecke über sich sieht. Heute führt der Weg immer
-  talwärts in eine Richtung (jede Stelle ist durch ihre Entfernung vom Start bestimmt); Kehren bräuchten
-  eine Strecke als frei geführte Kurve.
+- **Driften**: In den Kehren das Heck ausbrechen lassen (Lenken halten und springen oder eine eigene Taste),
+  enger um die Kurve kommen und am Ausgang einen kleinen Schub bekommen
+- Serpentinen auch in anderen Welten (dafür müssten deren Strecken länger werden) und Pässe mit vier oder sechs Kehren
 - Rennen zu viert: erst gegen den eigenen „Geist“, dann online über einen kleinen Vermittlungsdienst
 - Mitfahrer zum Überholen
 - Verschiedene Rutschautos und Mützen zum Freischalten

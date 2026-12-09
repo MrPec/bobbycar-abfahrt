@@ -3,8 +3,11 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, ABSCHNITTE, brueckeBei, randBei, felsBei, cx, base, height, posAt, slopeAt } from './bahn.js';
-import { Builder, gradientMap, vertexToon, glutMat, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
+import {
+  LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, ABSCHNITTE, SERPENTINEN, HANG, brueckeBei, randBei, felsBei, cx, base, height, posAt, slopeAt,
+  ort, bandBreite, hangBei, imBlick,
+} from './bahn.js';
+import { Builder, gradientMap, vertexToon, glutMat, outlineMat, biegeShader, fest, festMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
 import { MARKEN as MARKEN1, dekoWueste, dekoTropen } from './kulisse.js';
 import { MARKEN2, dekoMond, dekoMeer, dekoNacht } from './kulisse2.js';
@@ -136,7 +139,25 @@ const COLS = (() => {
 })();
 const ROW = 2;
 
-function buildTerrain(T) {
+/** Gras, das dort zu Fels wird, wo das Netz „fels“ setzt. */
+function bodenMat(T) {
+  const mat = new THREE.MeshToonMaterial({ map: grasTex(T.boden), vertexColors: true, gradientMap });
+  const felsFarbe = new THREE.Color(T.fels ?? FELS);
+  mat.onBeforeCompile = (shader) => {
+    biegeShader(shader);
+    shader.uniforms.felsFarbe = { value: felsFarbe };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', 'attribute float fels;\nvarying float vFels;\n#include <common>')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFels = fels;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'uniform vec3 felsFarbe;\nvarying float vFels;\n#include <common>')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, felsFarbe * vColor.rgb, smoothstep( 0.3, 0.7, vFels ) );');
+  };
+  mat.customProgramCacheKey = () => 'boden-mit-fels';
+  return mat;
+}
+
+function buildTerrain(T, mat) {
   const fern = T.boden.fern;
   const rows = Math.round((D_MAX - D_MIN) / ROW) + 1;
   const nc = COLS.length;
@@ -148,15 +169,24 @@ function buildTerrain(T) {
   for (let r = 0; r < rows; r++) {
     const d = D_MIN + r * ROW;
     const c = cx(d);
+    const lim = bandBreite(d);
     for (let k = 0; k < nc; k++, i++) {
-      const x = c + COLS[k];
+      let lat = COLS[k];
+      let mauer = false;
+      if (Math.abs(lat) > lim) {
+        // In den Serpentinen ist das Band schmal: Die erste Spalte jenseits der Grenze bildet die Kante,
+        // alle weiteren hängen als Stützmauer senkrecht darunter. Den Berg daneben baut buildHang().
+        mauer = Math.abs(COLS[k - Math.sign(lat)]) > lim;
+        lat = Math.sign(lat) * lim;
+      }
+      const x = c + lat;
       pos[i * 3] = x;
-      pos[i * 3 + 1] = height(x, -d);
+      pos[i * 3 + 1] = height(x, -d, true) - (mauer ? 70 : 0);
       pos[i * 3 + 2] = -d;
       uv[i * 2] = x / 10;
       uv[i * 2 + 1] = d / 10;
-      const far = smoothstep(14, 110, Math.abs(COLS[k])); // die Hänge werden dunkler und kühler
-      const f = ABSCHNITTE.length ? felsBei(x, -d) : 0;
+      const far = smoothstep(14, 110, Math.abs(lat)); // die Hänge werden dunkler und kühler
+      const f = mauer ? 1 : ABSCHNITTE.length ? felsBei(x, -d) : 0;
       fels[i] = f;
       // Fels ist geschichtet: je nach Höhe etwas heller oder dunkler
       const schicht = 0.84 + 0.2 * Math.sin(pos[i * 3 + 1] * 1.25 + x * 0.06);
@@ -187,23 +217,131 @@ function buildTerrain(T) {
   geo.setAttribute('fels', new THREE.BufferAttribute(fels, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshToonMaterial({ map: grasTex(T.boden), vertexColors: true, gradientMap });
-  // Wo „fels“ gesetzt ist, ersetzt die Felsfarbe das Gras
-  const felsFarbe = new THREE.Color(T.fels ?? FELS);
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.felsFarbe = { value: felsFarbe };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', 'attribute float fels;\nvarying float vFels;\n#include <common>')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFels = fels;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', 'uniform vec3 felsFarbe;\nvarying float vFels;\n#include <common>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, felsFarbe * vColor.rgb, smoothstep( 0.3, 0.7, vFels ) );');
-  };
-  mat.customProgramCacheKey = () => 'boden-mit-fels';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return mesh;
+}
+
+/**
+ * Der Berghang zwischen den Serpentinen: ein eigenes Netz, das fest in der Welt liegt (die Strecke darauf wird
+ * vom Shader um die Kehren gebogen, der Hang nicht). Dazu Bäume, Büsche und Steine.
+ */
+function buildHang(Z, T, mat, geos) {
+  const g = new THREE.Group();
+  const S = Z.st;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (let i = 0; i < S.n; i++) {
+    x0 = Math.min(x0, S.x[i]);
+    x1 = Math.max(x1, S.x[i]);
+  }
+  x0 -= 220;
+  x1 += 220;
+  // der Länge nach reicht er so weit, dass seine Enden unter dem breiten Band der Strecke verschwinden
+  const za = ort(0, -Math.max(D_MIN, Z.st.von + 110)).z;
+  const zb = ort(0, -Math.min(D_MAX - 20, Z.eng1 + 330)).z;
+  const z0 = Math.min(za, zb);
+  const z1 = Math.max(za, zb);
+  const M = 6;
+  const nx = Math.ceil((x1 - x0) / M) + 1;
+  const nz = Math.ceil((z1 - z0) / M) + 1;
+  const pos = new Float32Array(nx * nz * 3);
+  const uv = new Float32Array(nx * nz * 2);
+  const col = new Float32Array(nx * nz * 3);
+  const fels = new Float32Array(nx * nz);
+  const fern = T.boden.fern;
+  let i = 0;
+  for (let iz = 0; iz < nz; iz++)
+    for (let ix = 0; ix < nx; ix++, i++) {
+      const x = x0 + ix * M;
+      const z = z0 + iz * M;
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = hangBei(Z, x, z);
+      pos[i * 3 + 2] = z;
+      uv[i * 2] = x / 10;
+      uv[i * 2 + 1] = z / 10;
+      fels[i] = smoothstep(14, 110, HANG.nah); // vorerst: wie weit vom Weg
+    }
+  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  let j = 0;
+  for (let iz = 0; iz < nz - 1; iz++)
+    for (let ix = 0; ix < nx - 1; ix++) {
+      const a = iz * nx + ix;
+      idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], j);
+      j += 6;
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  // Wo es steil ist, zeigt der Hang Fels
+  const nor = geo.attributes.normal;
+  for (i = 0; i < nx * nz; i++) {
+    const far = fels[i];
+    const f = 1 - smoothstep(0.6, 0.78, nor.getY(i));
+    fels[i] = f;
+    const schicht = 0.84 + 0.2 * Math.sin(pos[i * 3 + 1] * 1.25 + pos[i * 3] * 0.06);
+    for (let k = 0; k < 3; k++) col[i * 3 + k] = lerp(lerp(1, fern[k], far), schicht, f);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('fels', new THREE.BufferAttribute(fels, 1));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  g.add(mesh);
+
+  // Bewuchs: nicht am Wegrand, nicht an steilen Stellen und nicht dort, wo noch das Band der Strecke darüberliegt
+  // In Feldern von 200 m gesammelt: So zeichnet three.js nur die, die gerade im Bild (oder im Schatten) liegen.
+  const rng = mulberry32(31337);
+  const FELD = 200;
+  const felder = new Map();
+  const n = Math.round(((x1 - x0) * (z1 - z0)) / 200);
+  for (let k = 0; k < n; k++) {
+    const x = lerp(x0 + 8, x1 - 8, rng());
+    const z = lerp(z0 + 8, z1 - 8, rng());
+    const wahl = rng();
+    const gross = rng();
+    const rot = rng() * 6.28;
+    const tint = T.baumTon[Math.floor(rng() * T.baumTon.length)];
+    const h = hangBei(Z, x, z);
+    if (HANG.nah < 9.5 || HANG.nah > 170 || HANG.nah < bandBreite(HANG.d) + 4) continue;
+    const steil = Math.hypot(hangBei(Z, x + 2, z) - h, hangBei(Z, x, z + 2) - h) / 2;
+    if (steil > 0.85) continue;
+    const type = wahl < 0.1 ? 'stein' : wahl < 0.28 ? 'busch' : wahl < 0.28 + 0.72 * (T.laubAnteil ?? 0.58) ? 'laub' : 'tanne';
+    const s = type === 'stein' ? 0.8 + gross * 1.6 : type === 'busch' ? 0.8 + gross * 0.8 : 0.9 + gross * 0.8;
+    const feld = Math.floor(x / FELD) + ':' + Math.floor(z / FELD);
+    if (!felder.has(feld)) felder.set(feld, { laub: [], tanne: [], busch: [], stein: [] });
+    felder.get(feld)[type].push({ x, y: h - 0.1 - steil * 0.5, z, s, rot, tint: type === 'stein' ? 0xffffff : tint });
+  }
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const p = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  const c = new THREE.Color();
+  for (const lists of felder.values())
+  for (const type of Object.keys(lists)) {
+    const items = lists[type];
+    if (!items.length || !geos[type]) continue;
+    const stil = DEKO_STIL[type];
+    const baeume = new THREE.InstancedMesh(geos[type], (geos.hell || []).includes(type) ? glutMat : vertexToon, items.length);
+    items.forEach((it, k) => {
+      q.setFromEuler(e.set(0, it.rot, 0));
+      m.compose(p.set(it.x, it.y, it.z), q, s.setScalar(it.s));
+      baeume.setMatrixAt(k, m);
+      baeume.setColorAt(k, c.set(it.tint));
+    });
+    baeume.castShadow = stil.shadow;
+    g.add(baeume);
+    if (stil.outline) {
+      const o = new THREE.InstancedMesh(geos[type], outlineMat(stil.outline), items.length);
+      o.instanceMatrix = baeume.instanceMatrix;
+      g.add(o);
+    }
+  }
+  return fest(g); // tauscht die Materialien gegen ihre weltfesten Zwillinge
 }
 
 /** Band, das dem Weg folgt – für den Weg selbst und für Start- und Ziellinie. */
@@ -367,6 +505,12 @@ function buildDeko(scene, T) {
     if (!ueberall && imTal(d, off)) return null;
     const x = cx(d) + side * off;
     const z = -d;
+    if (SERPENTINEN.length) {
+      // Neben dem schmalen Band der Serpentinen liegt der Berghang – der hat seinen eigenen Bewuchs
+      const lim = bandBreite(d);
+      if (off > lim - 0.4) return null;
+      if (lim < 1e9 && height(x, z) > height(x, z, true) + 0.05) return null; // hier ragt der Hang über das Band
+    }
     if (ABSCHNITTE.length && felsBei(x, z) > 0.2) return null; // an Felswand und Abhang wächst nichts
     if (plaetze.some((p) => Math.hypot(x - p.x, z - p.z) < p.r)) return null;
     const b = Math.min(nBuckets - 1, Math.floor((d - D_MIN) / BUCKET));
@@ -437,7 +581,7 @@ function buildDeko(scene, T) {
     scene.add(group);
     buckets.push(group);
   });
-  return { buckets, trees };
+  return { buckets, trees, geos };
 }
 
 // ---------- Bauten am Wegrand ----------
@@ -446,7 +590,8 @@ function buildDeko(scene, T) {
 function markenOrte(T) {
   // Zwischen Felswänden und am Abgrund ist kein Platz für Bauten – nur weit draußen bleiben sie stehen
   const eng = (d) => ABSCHNITTE.some((A) => A.art !== 'steil' && d > A.von - 8 && d < A.bis + 8);
-  return (T.marken || []).filter((m) => m[3] >= 60 || !eng(m[1] * LEN)).map(([art, anteil, seite, weg, gross = 1, dreh = 0]) => {
+  const schmal = (m) => bandBreite(m[1] * LEN) < m[3] + 16; // in den Serpentinen ist neben dem Weg kein Platz
+  return (T.marken || []).filter((m) => (m[3] >= 60 || !eng(m[1] * LEN)) && !schmal(m)).map(([art, anteil, seite, weg, gross = 1, dreh = 0]) => {
     const d = anteil * LEN;
     return { art, d, seite, gross, dreh, x: cx(d) + seite * weg, z: -d, platz: MARKEN[art].platz * gross };
   });
@@ -662,8 +807,8 @@ function bogen(d, tex, pfostenFarbe, ballons) {
   return g;
 }
 
-function schild(d, text, { size = 82, bg = '#fff3d0' } = {}) {
-  const p = posAt(d, HALF_W + 3.2);
+function schild(d, text, { size = 82, bg = '#fff3d0', lat = HALF_W + 3.2 } = {}) {
+  const p = posAt(d, lat);
   const g = new THREE.Group();
   g.position.set(p.x, height(p.x, p.z), p.z);
   g.rotation.y = p.yaw - 0.25;
@@ -757,6 +902,45 @@ function buildAbschnitte(T) {
   return g;
 }
 
+// ---------- Serpentinen ----------
+
+/** Leitplanken an der Bergseite und in den Kehren (dort rot-weiß), Leitpfosten an der Talseite und ein Warnschild. */
+function buildKehren() {
+  const g = new THREE.Group();
+  for (const Z of SERPENTINEN) {
+    g.add(schild(Z.oben - 28, 'Serpentinen!', { size: 62, bg: '#ff9d2e', lat: HALF_W + 1.5 }));
+    const b = new Builder();
+    let teile = 0;
+    for (let d = Z.eng0, nr = 0; d < Z.eng1; d += 3, nr++) {
+      const nick = -Math.atan(slopeAt(d + 1.5));
+      const kehre = Z.boegen.some((K) => d > K.von - 8 && d < K.bis + 8);
+      for (const seite of [-1, 1]) {
+        const r = randBei(d + 1.5, seite);
+        if (r?.planke && r.w > 0.5) {
+          const p = posAt(d, seite * (HALF_W + 0.5));
+          const mitte = posAt(d + 1.5, seite * (HALF_W + 0.5));
+          b.add(zylinder(0.07, 0.08, 0.8, 6), 0x8a8f98, { p: [p.x, base(d) + 0.36, p.z] });
+          b.add(new THREE.BoxGeometry(0.08, 0.3, 3.04), kehre ? (nr % 2 ? 0xe5483a : 0xffffff) : 0xdfe3e8, {
+            p: [mitte.x, base(d + 1.5) + 0.58, mitte.z], r: [nick, mitte.yaw, 0],
+          });
+          teile++;
+        } else if (r?.art === 'abgrund' && r.w > 0.3 && nr % 2 === 0) {
+          const p = posAt(d, seite * (HALF_W + 0.7));
+          b.add(zylinder(0.08, 0.1, 0.95, 8), 0xffffff, { p: [p.x, base(d) + 0.4, p.z] });
+          b.add(zylinder(0.105, 0.105, 0.22, 8), 0xe5483a, { p: [p.x, base(d) + 0.66, p.z] });
+          teile++;
+        }
+      }
+    }
+    if (teile) {
+      const mesh = b.mesh({ outline: 0.03 });
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    }
+  }
+  return g;
+}
+
 // ---------- Himmel, Berge, Wolken ----------
 
 function buildBackdrop(T) {
@@ -770,8 +954,11 @@ function buildBackdrop(T) {
   const kappen = [];
   const c = new THREE.Color();
 
-  for (let i = 0; i < 13; i++) {
-    const ang = lerp(-1.9, 1.9, i / 12) + (rng() - 0.5) * 0.2;
+  // In den Serpentinen dreht man sich einmal ganz um: Dort stehen die Berge rundherum, sonst nur voraus
+  const rundum = SERPENTINEN.length > 0;
+  const nBerge = rundum ? 22 : 13;
+  for (let i = 0; i < nBerge; i++) {
+    const ang = (rundum ? (i / nBerge) * Math.PI * 2 : lerp(-1.9, 1.9, i / 12)) + (rng() - 0.5) * 0.2;
     const dist = 1000 + rng() * 500;
     const h = 420 + rng() * 300;
     const r = 380 + rng() * 260;
@@ -970,9 +1157,9 @@ function buildBackdrop(T) {
 
   const puffs = [];
   if (T.wolken !== false)
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (rundum ? 20 : 12); i++) {
     const n = 3 + Math.floor(rng() * 3);
-    const ang = lerp(-2.2, 2.2, rng());
+    const ang = rundum ? lerp(-Math.PI, Math.PI, rng()) : lerp(-2.2, 2.2, rng());
     const dist = 600 + rng() * 500;
     const hoch = 190 + rng() * 170;
     for (let k = 0; k < n; k++) {
@@ -1010,7 +1197,7 @@ function buildBackdrop(T) {
   }
 
   for (const o of g.children) o.frustumCulled = false;
-  return g;
+  return fest(g); // Berge, Wolken und Gestirn stehen fest in der Welt und werden nicht mit der Strecke gebogen
 }
 
 export function himmelTex(T) {
@@ -1072,9 +1259,12 @@ function buildFlocken(F) {
 export function buildWorld(szene, T) {
   const scene = new THREE.Group(); // alles in einer Gruppe, damit sich das Level austauschen lässt
   szene.add(scene);
-  scene.add(buildTerrain(T));
+  const boden = bodenMat(T);
+  scene.add(buildTerrain(T, boden));
   scene.add(buildPath(T));
   const deko = buildDeko(scene, T);
+  for (const Z of SERPENTINEN) scene.add(buildHang(Z, T, boden, deko.geos));
+  scene.add(buildKehren());
   const wasser = BRUECKEN.map((b) => buildWasser(b, T.wasser));
   for (const b of BRUECKEN) scene.add(buildBruecke(b, T.bruecke));
   scene.add(...wasser);
@@ -1094,9 +1284,11 @@ export function buildWorld(szene, T) {
   scene.add(flocken);
 
   /** Blendet weit entfernte Abschnitte aus, zieht Berge und Wolken mit und lässt die Flocken treiben. */
+  const wo = {};
   function update(d, x, y, z, dt = 0) {
-    for (const b of deko.buckets) b.visible = b.userData.d1 > d - 60 && b.userData.d0 < d + 430;
-    backdrop.position.set(x, y, z);
+    for (const b of deko.buckets) b.visible = (b.userData.d1 > d - 60 && b.userData.d0 < d + 430) || imBlick(b.userData.d0, d) || imBlick(b.userData.d1, d);
+    ort(x, z, wo);
+    backdrop.position.set(wo.x, y, wo.z);
     backdrop.userData.update?.(dt);
     zeit += dt;
     for (const { teil, bewege } of drehend) {

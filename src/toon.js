@@ -3,8 +3,118 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BIEGUNG } from './bahn.js';
 
 export const KONTUR = 0x3a2418;
+
+// ---------- Serpentinen: Die Welt wird erst beim Zeichnen um die Kehren gebogen ----------
+// Alles im Spiel steht auf der geraden Strecke (siehe bahn.js). Jedes Material bekommt deshalb denselben Zusatz
+// im Shader: Er legt jeden Eckpunkt an die Stelle, an der er in der gebogenen Welt liegt, und dreht die Normale mit.
+// Ohne Serpentinen im Level (biegeN = 0) bleibt alles, wo es ist. Was fest in der Welt steht – der Berghang
+// zwischen den Kehren, Berge und Wolken –, nimmt sich mit „WELTFEST“ davon aus (siehe fest()).
+
+const BIEGE_FUNKTION = /* glsl */ `
+uniform vec4 biegeA[ ${BIEGUNG.k.value.length} ]; // je Stück: Beginn d, Ort x, Ort z, Richtung
+uniform float biegeK[ ${BIEGUNG.k.value.length} ]; // Krümmung (0 = gerade)
+uniform int biegeN;
+vec3 biege( vec3 w, out float psi ) {
+	psi = 0.0;
+	if ( biegeN == 0 ) return w;
+	float d = - w.z;
+	vec4 a = biegeA[ 0 ];
+	float k = biegeK[ 0 ];
+	for ( int i = 1; i < ${BIEGUNG.k.value.length}; i ++ ) {
+		if ( i < biegeN && d >= biegeA[ i ].x ) { a = biegeA[ i ]; k = biegeK[ i ]; }
+	}
+	float s = d - a.x;
+	vec2 m;
+	if ( k == 0.0 ) {
+		psi = a.w;
+		m = a.yz + s * vec2( sin( psi ), - cos( psi ) );
+	} else {
+		psi = a.w + k * s;
+		m = a.yz + vec2( cos( a.w ) - cos( psi ), sin( a.w ) - sin( psi ) ) / k;
+	}
+	return vec3( m.x + w.x * cos( psi ), w.y, m.y + w.x * sin( psi ) );
+}
+`;
+
+const BIEGE_ORT = /* glsl */ `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_BATCHING
+	mvPosition = batchingMatrix * mvPosition;
+#endif
+#ifdef USE_INSTANCING
+	mvPosition = instanceMatrix * mvPosition;
+#endif
+vec4 biegeWelt = modelMatrix * mvPosition;
+#ifndef WELTFEST
+	float biegePsi;
+	biegeWelt.xyz = biege( biegeWelt.xyz, biegePsi );
+#endif
+mvPosition = viewMatrix * biegeWelt;
+gl_Position = projectionMatrix * mvPosition;
+`;
+
+const BIEGE_WELTORT = /* glsl */ `
+#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+	vec4 worldPosition = biegeWelt;
+#endif
+`;
+
+const BIEGE_NORMALE = /* glsl */ `
+#ifndef WELTFEST
+	if ( biegeN > 0 ) {
+		vec4 biegeP = vec4( position, 1.0 );
+		#ifdef USE_INSTANCING
+			biegeP = instanceMatrix * biegeP;
+		#endif
+		float biegeW;
+		biege( ( modelMatrix * biegeP ).xyz, biegeW );
+		vec3 nw = transformedNormal * mat3( viewMatrix ); // zurück in die Welt …
+		float bc = cos( biegeW );
+		float bs = sin( biegeW );
+		nw = vec3( nw.x * bc - nw.z * bs, nw.y, nw.x * bs + nw.z * bc ); // … mit der Strecke drehen …
+		transformedNormal = mat3( viewMatrix ) * nw; // … und wieder vor die Kamera
+	}
+#endif
+`;
+
+/** Baut die Biegung in den Shader eines Materials ein. Wer ein eigenes onBeforeCompile hat, ruft dies darin auf. */
+export function biegeShader(shader) {
+  shader.uniforms.biegeA = BIEGUNG.a;
+  shader.uniforms.biegeK = BIEGUNG.k;
+  shader.uniforms.biegeN = BIEGUNG.n;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>${BIEGE_FUNKTION}`)
+    .replace('#include <project_vertex>', BIEGE_ORT)
+    .replace('#include <worldpos_vertex>', BIEGE_WELTORT)
+    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>${BIEGE_NORMALE}`);
+}
+// … und zwar bei allen, auch bei denen, die three.js selbst anlegt (etwa für die Schatten)
+THREE.Material.prototype.onBeforeCompile = biegeShader;
+
+const festCache = new WeakMap();
+/** Dasselbe Material für Dinge, die fest in der Welt stehen und nicht mit der Strecke gebogen werden. */
+export function festMat(m) {
+  let f = festCache.get(m);
+  if (!f) {
+    f = m.clone();
+    f.defines = { ...f.defines, WELTFEST: '' };
+    if (Object.hasOwn(m, 'onBeforeCompile')) f.onBeforeCompile = m.onBeforeCompile;
+    if (Object.hasOwn(m, 'customProgramCacheKey')) f.customProgramCacheKey = m.customProgramCacheKey;
+    festCache.set(m, f);
+  }
+  return f;
+}
+/** Nimmt ein Objekt samt allem, was daran hängt, von der Biegung aus. */
+export function fest(obj) {
+  obj.traverse((o) => {
+    if (o.material) o.material = festMat(o.material);
+    o.userData.fest = true; // liegt wirklich dort, wo three.js es vermutet – darf also vorab aussortiert werden
+  });
+  return obj;
+}
 
 // Vier Helligkeitsstufen statt weichem Verlauf.
 const grad = new THREE.DataTexture(new Uint8Array([150, 150, 212, 255]), 4, 1, THREE.RedFormat);
@@ -34,13 +144,14 @@ export const blaseMat = (farbe) =>
   new THREE.ShaderMaterial({
     uniforms: { farbe: { value: new THREE.Color(farbe) }, kraft: { value: 1 } },
     vertexShader: `
+      #include <common>
       varying vec3 vN;
       varying vec3 vV;
       void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 transformed = position;
+        #include <project_vertex>
         vN = normalize(normalMatrix * normal);
-        vV = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
+        vV = normalize(-mvPosition.xyz);
       }`,
     fragmentShader: `
       uniform vec3 farbe;
@@ -63,6 +174,7 @@ export function outlineMat(thickness = 0.03) {
   if (!m) {
     m = new THREE.MeshBasicMaterial({ color: KONTUR, side: THREE.BackSide });
     m.onBeforeCompile = (shader) => {
+      biegeShader(shader);
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `vec3 transformed = position + normalize( normal ) * ${thickness.toFixed(4)};`,

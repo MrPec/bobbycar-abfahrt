@@ -1,7 +1,7 @@
 // Alles, was auf dem Weg liegt, steht oder läuft – und die Sterne zum Einsammeln.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, BRUECKEN, ABSCHNITTE, base, frame, posAt, slopeAt, dcx } from './bahn.js';
+import { LEN, HALF_W, BRUECKEN, ABSCHNITTE, SERPENTINEN, base, frame, posAt, slopeAt, dcx, imBlick } from './bahn.js';
 import { Builder, outlined, vertexToon, glutMat, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, lerp } from './util.js';
 import { MODELLE2, ART2, GLUT } from './modelle2.js';
@@ -852,9 +852,6 @@ export function buildObstacles(scene, level, fahr) {
   function starLine(d, lat, n, gap = 3.2) {
     for (let i = 0; i < n; i++) star(d + i * gap, lat, 0.85);
   }
-  function starArc(d, lat, heights, gap) {
-    heights.forEach((h, i) => star(d + i * gap, lat, h));
-  }
 
   // Hindernisse entlang der Strecke verteilen – gegen Ende dichter.
   const arten = Object.keys(level.arten);
@@ -877,15 +874,20 @@ export function buildObstacles(scene, level, fahr) {
   // Hinter dem Steilstück ist man sehr schnell – dort bleibt der Weg noch ein gutes Stück frei.
   const RUHE_VOR = 14;
   const ruheNach = (A) => (A.art === 'steil' ? 80 : 12);
-  const ruhig = ABSCHNITTE.filter((A) => A.art !== 'klippe');
+  // Auch in den Kehren der Serpentinen liegt nichts: Dort hat man mit dem Lenken genug zu tun
+  const kehren = SERPENTINEN.flatMap((Z) => Z.boegen.map((K) => ({ art: 'kehre', von: K.von - 6, bis: K.bis, lang: K.bis - K.von + 6 })));
+  const ruhig = [...ABSCHNITTE.filter((A) => A.art !== 'klippe'), ...kehren];
   for (const A of ruhig) {
     if (A.art === 'steil') starLine(A.von + 8, 0, Math.floor((A.lang + 20) / 6), 6);
     else starLine(A.von + 12, 0, Math.floor((A.lang - 24) / 5), 5);
   }
-  const amAbgrund = (t) => ABSCHNITTE.some((A) => A.art === 'klippe' && t > A.von - 25 && t < A.bis + 5);
+  const amAbgrund = (t) =>
+    ABSCHNITTE.some((A) => A.art === 'klippe' && t > A.von - 25 && t < A.bis + 5) || SERPENTINEN.some((Z) => t > Z.eng0 - 25 && t < Z.eng1 + 5);
   const schanzen = level.schanzen.map((anteil) => {
     // Schanzen meiden die besonderen Abschnitte: Wer fliegt, kann nicht lenken
-    const gesperrt = (t) => ABSCHNITTE.some((A) => t > A.von - FREI_NACH - 6 && t < A.bis + ruheNach(A) + 8);
+    const gesperrt = (t) =>
+      ABSCHNITTE.some((A) => t > A.von - FREI_NACH - 6 && t < A.bis + ruheNach(A) + 8) ||
+      SERPENTINEN.some((Z) => t > Z.oben - FREI_NACH - 6 && t < Z.unten + 20);
     const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20)) + (gesperrt(t) ? 100 : 0);
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
@@ -1052,7 +1054,7 @@ export function buildObstacles(scene, level, fahr) {
     if (turboMat) turboMat.color.setScalar(0.82 + 0.18 * Math.sin(t * 9));
     for (const o of list) {
       // Was weit weg oder schon vorbei ist, muss nicht gezeichnet werden
-      const nah = o.d - playerD > -25 && o.d - playerD < 260;
+      const nah = (o.d - playerD > -25 && o.d - playerD < 260) || imBlick(o.d, playerD);
       if (!o.fly && o.active) o.mesh.visible = nah;
       if (o.fly) {
         // Angerempelt: fliegt in hohem Bogen davon
@@ -1096,7 +1098,7 @@ export function buildObstacles(scene, level, fahr) {
     }
     for (const s of stars) {
       if (s.taken) continue;
-      s.mesh.visible = s.d - playerD > -25 && s.d - playerD < 230;
+      s.mesh.visible = (s.d - playerD > -25 && s.d - playerD < 230) || imBlick(s.d, playerD);
       if (!s.mesh.visible) continue;
       s.mesh.rotation.y = t * 2.4 + s.phase;
       s.mesh.position.y = s.y + Math.sin(t * 3 + s.phase) * 0.12;

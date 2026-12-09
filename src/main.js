@@ -1,7 +1,9 @@
 // Bennis Bergab-Flitzer – Spielablauf, Fahrphysik, Kamera und Anzeige.
 
 import * as THREE from 'three';
-import { LEN, HALF_W, BRUECKEN, KANTE, base, height, frame, posAt, slopeAt, setBahn, brueckeBei, abschnittBei, randBei } from './bahn.js';
+import {
+  LEN, HALF_W, BRUECKEN, KANTE, SERPENTINEN, base, height, frame, posAt, slopeAt, setBahn, brueckeBei, abschnittBei, randBei, ort, kruemmung,
+} from './bahn.js';
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
@@ -129,11 +131,26 @@ let hind = null;
 let schwerkraft = FAHR.schwerkraft; // auf dem Mond ist sie kleiner
 let retter = null; // hebt einen aus dem Abgrund zurück auf den Weg
 let retterWeg = 0; // Sekunden, in denen er nach getaner Arbeit noch verschwindet
+let aussortiert = true; // lässt three.js weg, was nicht im Bild liegt?
+
+/**
+ * Ab den Serpentinen liegt alles woanders, als three.js beim Aussortieren annimmt (der Shader biegt die Welt).
+ * Von dort an wird deshalb nichts mehr vorab weggelassen – außer dem, was fest in der Welt steht.
+ */
+function sortiereAus(an) {
+  if (an === aussortiert) return;
+  aussortiert = an;
+  scene.traverse((o) => {
+    if (o.userData.fest) return;
+    o.userData.sortiert ??= o.frustumCulled;
+    o.frustumCulled = an && o.userData.sortiert;
+  });
+}
 
 // Sturz in den Abgrund – Sekunden seit dem Sturz: so lange fällt man, dann fängt der Retter einen auf,
 // trägt einen zurück über den Weg und setzt einen ab. Das kostet gut drei Sekunden.
 const STURZ = { fall: 0.75, halt: 1.15, flug: 2.6, ab: 3.0 };
-const ZURUF = { klippe: 'Vorsicht, Abgrund!', steil: 'Festhalten – steil bergab!', schlucht: 'Achtung, enge Kurve!' };
+const ZURUF = { klippe: 'Vorsicht, Abgrund!', steil: 'Festhalten – steil bergab!', schlucht: 'Achtung, enge Kurve!', kehren: 'Achtung, Serpentinen!' };
 const RETTER_RUF = { wolke: 'Die Wolke hilft!', geist: 'Huuuh – gerettet!', ufo: 'Hochgebeamt!', teppich: 'Der Teppich hilft!', blase: 'Blubb – gerettet!' };
 
 /** Baut Strecke, Welt und Hindernisse eines Levels auf und räumt das alte ab. */
@@ -169,6 +186,7 @@ function ladeLevel(nr) {
     f.helm(T.helm);
     f.fahrzeug(T.fahrzeug);
   }
+  aussortiert = true;
   $('hinweis').textContent = level.abseits;
   localStorage.setItem('bergabflitzer.level', level.id);
 }
@@ -473,7 +491,9 @@ function autopilot(d, pathAng, perp) {
   }
   const weit = kante ? 0.35 : 0.55;
   const wunsch = pathAng + clamp((ziel - perp) * 0.22, -weit, weit);
-  return { st: clamp((wunsch - pl.heading) * 5, -1, 1), sprung };
+  // in der Kehre lenkt er von vornherein so stark ein, wie die Kurve es verlangt
+  const vorhalt = (kruemmung(d + pl.speed * 0.12) * pl.speed) / (FAHR.lenken * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1)));
+  return { st: clamp((wunsch - pl.heading) * 5 + vorhalt, -1, 1), sprung };
 }
 
 // ---------- Fahren ----------
@@ -510,6 +530,8 @@ function fahre(dt, steuerbar) {
     pl.heading += pl.steer * dreh * dt;
     if (Math.abs(st) < 0.1 && pl.grounded) pl.heading = damp(pl.heading, pathAng, FAHR.ausrichten, dt);
   }
+  // In einer Kehre dreht sich die Strecke unter dem Auto weg: Wer nicht einlenkt, fährt geradeaus in die Leitplanke
+  pl.heading -= kruemmung(d) * pl.speed * Math.cos(pl.heading) * dt;
   pl.heading = clamp(pl.heading, pathAng - 1.0, pathAng + 1.0);
 
   // Tempo: der Hang zieht, Luft und Untergrund bremsen
@@ -917,6 +939,7 @@ const camPos = new THREE.Vector3(0, 5, 10);
 const camLook = new THREE.Vector3();
 const _ziel = new THREE.Vector3();
 const _blick = new THREE.Vector3();
+const _wo = {};
 let camYaw = 0;
 let camTempo = 0;
 let camDa = false;
@@ -1011,13 +1034,16 @@ function kamera(dt) {
   const k = 1 - Math.exp(-rate * dt);
   camPos.lerp(_ziel, k);
   camLook.lerp(_blick, 1 - Math.exp(-(menu ? 3 : 12) * dt));
-  camera.position.copy(camPos);
+  // Gerechnet wird auf der geraden Strecke – in den Serpentinen liegt beides in der Welt woanders
+  ort(camPos.x, camPos.z, _wo);
+  camera.position.set(_wo.x, camPos.y, _wo.z);
   if (wackeln > 0) {
     camera.position.x += (Math.random() - 0.5) * wackeln;
     camera.position.y += (Math.random() - 0.5) * wackeln;
     wackeln = Math.max(0, wackeln - dt * 1.6);
   }
-  camera.lookAt(camLook);
+  ort(camLook.x, camLook.z, _wo);
+  camera.lookAt(_wo.x, camLook.y, _wo.z);
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = neu ? fov : damp(camera.fov, fov, 4, dt);
     camera.updateProjectionMatrix();
@@ -1167,15 +1193,20 @@ function schritt(dt) {
   schatten.material.opacity = 0.32 * sk;
 
   // Sonne und Schatten wandern in Sprüngen mit, damit die Schattenkanten nicht flimmern
-  const gx = Math.round(pl.x / 10) * 10;
-  const gz = Math.round((pl.z - 40) / 10) * 10;
-  const gy = base(-gz);
+  ort(pl.x, pl.z - 40, _wo);
+  const gx = Math.round(_wo.x / 10) * 10;
+  const gz = Math.round(_wo.z / 10) * 10;
+  const gy = Math.round(base(d + 40) / 10) * 10;
   sonne.target.position.set(gx, gy, gz);
   sonne.position.set(gx - 50, gy + 120, gz + 40);
   // Die Laterne leuchtet ein Stück voraus; vor dem Start steht sie vor den vier Figuren
   if (imMenu) lampe.position.set(0, base(-REIHE.z) + 3.6, REIHE.z - 4);
-  else lampe.position.set(pl.x + Math.sin(pl.heading) * 2.2, pl.y + pl.hop + 2.3, pl.z - Math.cos(pl.heading) * 2.2);
+  else {
+    ort(pl.x + Math.sin(pl.heading) * 2.2, pl.z - Math.cos(pl.heading) * 2.2, _wo);
+    lampe.position.set(_wo.x, pl.y + pl.hop + 2.3, _wo.z);
+  }
 
+  sortiereAus(!SERPENTINEN.some((Z) => d > Z.eng0 - 500));
   welt.update(d, pl.x, pl.y, pl.z, dt);
   kamera(dt);
 }
@@ -1253,7 +1284,7 @@ window.__spiel = {
   get hind() { return hind; },
   get level() { return level; },
   get bruecken() { return BRUECKEN; },
-  bahn: { frame, base },
+  bahn: { frame, base, ort, randBei, height, get serpentinen() { return SERPENTINEN; } },
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);
