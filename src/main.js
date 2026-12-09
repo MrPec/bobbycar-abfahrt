@@ -42,7 +42,7 @@ const FAHR = {
   turboStoss: 3, // … und so viel Tempo gibt es sofort
   radius: 0.55,
   sterneJeSchild: 10, // so viele Sterne ergeben einen Schutzschild
-  schildMax: 3, // mehr Schilde kann Benni nicht ansparen
+  schildMax: 1, // Schild oder kein Schild – ansparen lässt er sich nicht (bis zu 3 Blasen wären vorbereitet)
 };
 
 // ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
@@ -184,7 +184,7 @@ function reset() {
   Object.assign(pl, {
     x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
-    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, imBach: false, plankeT: 0,
+    turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
   });
   for (const bl of blasen) bl.ein = bl.platzt = 0;
   zeit = sterne = rempler = 0;
@@ -597,8 +597,10 @@ function fahre(dt, steuerbar) {
       sternSerieT = 1.2;
       if (sternSerie === 4 && steuerbar) rufe('Super!');
       ton.sfx.stern(sternSerie);
-      // Sterne lohnen sich: Je zehn Stück gibt es einen Schutzschild
-      if (sterne % FAHR.sterneJeSchild === 0 && pl.schild < FAHR.schildMax) {
+      // Sterne lohnen sich: Zehn Stück ergeben einen Schutzschild. Solange Benni einen hat,
+      // zählen weitere Sterne nicht darauf – erst wenn der Schild weg ist, fängt es wieder bei null an.
+      if (pl.schild < FAHR.schildMax && ++pl.schildSterne >= FAHR.sterneJeSchild) {
+        pl.schildSterne = 0;
         blasen[pl.schild].ein = 0;
         pl.schild++;
         ton.sfx.schild();
@@ -858,7 +860,7 @@ function anzeige() {
     }
     gezeigteSterne = sterne;
     // Die Pille füllt sich golden, bis der nächste Schild fertig ist
-    const voll = pl.schild >= FAHR.schildMax ? 100 : ((sterne % FAHR.sterneJeSchild) / FAHR.sterneJeSchild) * 100;
+    const voll = pl.schild >= FAHR.schildMax ? 100 : (pl.schildSterne / FAHR.sterneJeSchild) * 100;
     el.parentElement.style.setProperty('--voll', voll + '%');
   }
   if (pl.schild !== gezeigteSchilde) {

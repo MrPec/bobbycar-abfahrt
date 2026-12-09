@@ -21,7 +21,8 @@ Es gibt zwei Level, wählbar auf dem Startbildschirm:
 - In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
   Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
 - **Sterne** zeigen den freien Weg: Auf ihrer Spur steht nichts im Weg, auch nicht kurz dahinter.
-  Je zehn Sterne gibt es einen **Schutzschild** (höchstens drei), der den nächsten Rempler abfängt.
+  Zehn Sterne ergeben einen **Schutzschild**, der den nächsten Rempler abfängt. Man hat einen oder keinen:
+  Solange der Schild da ist, zählen weitere Sterne nicht darauf; danach braucht es zehn neue.
 - Möglichst schnell und mit vielen Sternen ins Ziel kommen. Am Ende gibt es
   bis zu drei Sterne als Wertung; Bestzeit und beste Wertung merkt sich der Browser je Level.
 
