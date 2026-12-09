@@ -292,8 +292,19 @@ body {
 }
 
 #start {
-  left: 4%;
+  left: 3%;
   transform: translate(0, -50%);
+  /* schmal halten: daneben stehen die vier Figuren zur Auswahl */
+  max-width: min(41vw, 560px);
+  padding: 18px 24px 22px;
+}
+
+#start h1 {
+  font-size: clamp(26px, 4vw, 50px);
+}
+
+#start .tasten {
+  font-size: clamp(13px, 1.35vw, 17px);
 }
 
 #ziel {
@@ -346,6 +357,7 @@ h2 {
 /* Level-Auswahl */
 #level-wahl {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
   margin: 0 0 14px;
@@ -711,4 +723,44 @@ button.zweit {
   max-width: 100vw;
   white-space: pre-wrap;
   z-index: 99;
+}
+
+/* ---------- Auswahl der Figur: Schilder über den Köpfen ---------- */
+
+#namen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.name-ort,
+#wer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+
+.name-schild {
+  font-size: clamp(13px, 1.6vw, 19px);
+  padding: 2px 13px;
+  border-width: 3px;
+  background: var(--creme);
+  box-shadow: 0 4px 0 var(--kontur);
+}
+
+.name-schild:hover {
+  box-shadow: 0 6px 0 var(--kontur);
+}
+
+.name-schild.gewaehlt {
+  background: var(--gelb);
+}
+
+#wer {
+  font-weight: bold;
+  font-size: clamp(20px, 3vw, 34px);
+  color: #fff;
+  -webkit-text-stroke: 6px var(--kontur);
+  paint-order: stroke fill;
 }

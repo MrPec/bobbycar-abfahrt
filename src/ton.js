@@ -150,6 +150,7 @@ export const sfx = {
     ton(700, 1250, 0.18, { type: 'triangle', vol: 0.16 });
     ton(1250, 1050, 0.22, { type: 'triangle', vol: 0.16, delay: 0.18 });
   },
+  hallo: () => [523, 784].forEach((f, i) => ton(f, f * 1.12, 0.16, { type: 'triangle', vol: 0.18, delay: i * 0.11 })), // eine Figur winkt
   planke: () => ton(150 + Math.random() * 50, 70, 0.07, { type: 'square', vol: 0.07 }), // Räder auf Holzplanken
   schild: () => [660, 880, 1320].forEach((f, i) => ton(f, 0, 0.32, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
   plopp: () => {

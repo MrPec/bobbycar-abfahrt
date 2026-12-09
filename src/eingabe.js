@@ -67,6 +67,7 @@ export function initInput(onKey) {
     if (TASTEN[e.code]) {
       input[TASTEN[e.code]] = true;
       e.preventDefault();
+      if (!e.repeat) onKey(e.code); // vor dem Start wählen die Pfeiltasten die Figur
     } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (!e.repeat) {

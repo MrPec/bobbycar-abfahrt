@@ -4,11 +4,14 @@ Ein niedliches Browser-Spiel: Benni saust auf seinem Rutschauto den Berg hinunte
 Gesehen wird von hinten (Third Person), gelenkt wie in einem Kart-Spiel – nur gemütlicher
 und ohne Verlieren. Gesteuert wird nur mit **Lenken und Springen**; rollen tut es von allein.
 
+Vor dem Start stehen **Alex, Daniela, Max und Benni** neben ihren Autos. Wer angetippt wird,
+winkt und fährt; die anderen feuern beim Start an. Mit der Tastatur wählen die Pfeiltasten.
+
 Es gibt zwei Level, wählbar auf dem Startbildschirm:
 
 - **Sommerwiese** (1,5 km): Steine, Schafe, Igel, Maulwürfe, Pfützen, Öl und Matsch.
 - **Schneeberg** (1,8 km, etwas steiler): Schneebälle, Schneemänner, Pinguine und Glatteis –
-  Benni trägt dort seine Bommelmütze.
+  alle tragen dort Mütze und Schal.
 
 - Auf dem **festen Weg** ist man schnell, auf der **Wiese** wird man deutlich langsamer.
 - **Ausweichen** muss man Steinen, Schafen, Igeln (die laufen quer über den Weg),
@@ -17,7 +20,7 @@ Es gibt zwei Level, wählbar auf dem Startbildschirm:
 - Auch über Lachen auf dem Weg kann man springen. Fährt man hindurch, bremst **Wasser**
   ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
 - **Turbo-Pfeile** auf dem Weg geben für einen Moment kräftig Schub.
-- Nach einer Schanze dreht Benni sich in der Luft einmal um sich selbst.
+- Nach einer Schanze dreht man sich in der Luft einmal um sich selbst.
 - In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
   Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
 - **Sterne** zeigen den freien Weg: Auf ihrer Spur steht nichts im Weg, auch nicht kurz dahinter.
@@ -67,7 +70,7 @@ Webspace kopieren lässt.
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe. |
 | `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken. |
 | `src/hindernisse.js` | Hindernisse, Schanzen, Turbo-Pfeile und Sterne samt ihrer Verteilung auf der Strecke. |
-| `src/figur.js` | Benni und das Rutschauto. Alle Farben stehen oben in `FARBEN`. |
+| `src/figur.js` | Die vier Fahrer und ihr Rutschauto. Maße, Farben und Kleidung jeder Figur stehen oben in `FIGUREN`. |
 | `src/toon.js` | Comic-Look: Stufen-Schattierung, Konturen, Baukasten für Formen. |
 | `src/partikel.js` | Staub, Spritzer, Funken, Konfetti. |
 | `src/ton.js` | Geräusche und Melodie, direkt im Browser erzeugt (keine Tondateien). |
@@ -86,9 +89,10 @@ in `ART`, dessen `typ` festlegt, wie sie aufgestellt werden (z. B. `gross` steht
 
 ## Zum Ausprobieren
 
-- `?auto` an die Adresse hängen: Benni fährt von selbst.
+- `?auto` an die Adresse hängen: Die Figur fährt von selbst.
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
 - `?level=schnee`: gleich im Schnee-Level starten.
+- `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
 
 ## Ideen für später
 

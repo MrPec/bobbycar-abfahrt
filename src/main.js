@@ -5,7 +5,7 @@ import { LEN, HALF_W, BRUECKEN, base, height, frame, slopeAt, setBahn, brueckeBe
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
-import { buildFigur } from './figur.js';
+import { buildFigur, FIGUREN } from './figur.js';
 import { Partikel } from './partikel.js';
 import { input, initInput, neigungStarten, TOUCH } from './eingabe.js';
 import * as ton from './ton.js';
@@ -13,7 +13,8 @@ import { clamp, damp, smoothstep } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 
-// Zum Ausprobieren: ?auto lässt Benni selbst fahren, ?ff=20 spult 20 Sekunden vor, ?level=schnee wählt das Level.
+// Zum Ausprobieren: ?auto lässt die Figur selbst fahren, ?ff=20 spult 20 Sekunden vor,
+// ?level=schnee wählt das Level, ?figur=alex die Figur.
 const params = new URLSearchParams(location.search);
 const AUTO = params.has('auto');
 const FF = parseFloat(params.get('ff') || '0');
@@ -75,8 +76,23 @@ sonne.shadow.bias = -0.0006;
 sonne.shadow.normalBias = 0.05;
 scene.add(sonne, sonne.target);
 
-const figur = buildFigur();
-scene.add(figur.root);
+// Alle vier stehen am Start neben ihren Autos; gefahren wird mit der gewählten Figur.
+const figuren = FIGUREN.map((def) => buildFigur(def));
+for (const f of figuren) scene.add(f.root);
+const gemerkt = params.get('figur') || localStorage.getItem('bergabflitzer.figur') || 'benni';
+let figur = figuren.find((f) => f.def.id === gemerkt) || figuren[figuren.length - 1];
+// Startaufstellung quer über den Weg – von vorn gesehen steht die erste Figur links
+const REIHE = { abstand: 1.75, z: 2.5 };
+const startX = (f) => ((figuren.length - 1) / 2 - figuren.indexOf(f)) * REIHE.abstand;
+
+// Leuchtender Ring unter der gewählten Figur
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(0.52, 0.74, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+);
+ring.renderOrder = 2;
+ring.visible = false;
+scene.add(ring);
 const partikel = new Partikel(scene);
 
 // Runder Schatten am Boden – daran sieht man beim Springen, wo Benni landet
@@ -148,7 +164,7 @@ function ladeLevel(nr) {
   sonne.intensity = T.licht.sonneHell;
   welt = buildWorld(scene, T);
   hind = buildObstacles(scene, level);
-  figur.muetze(T.muetze);
+  for (const f of figuren) f.muetze(T.muetze);
   $('hinweis').textContent = level.abseits;
   localStorage.setItem('bergabflitzer.level', level.id);
 }
@@ -175,6 +191,7 @@ let zielT = 0;
 let sternSerie = 0;
 let sternSerieT = 0;
 let wackeln = 0;
+let gruss = 3; // Sekunden, bis am Start wieder jemand von sich aus winkt
 
 // Bestzeit und beste Wertung merkt sich der Browser je Level
 const bestzeit = (id = level.id) => parseFloat(localStorage.getItem(`bergabflitzer.best.${id}`) || '0');
@@ -182,7 +199,7 @@ const bestnote = (id = level.id) => parseInt(localStorage.getItem(`bergabflitzer
 
 function reset() {
   Object.assign(pl, {
-    x: 0, z: 2.5, y: base(-2.5), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
+    x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
   });
@@ -203,8 +220,84 @@ function zeigeMenu() {
   $('hud').hidden = true;
   $('touch').hidden = true;
   $('countdown').textContent = '';
+  $('namen').hidden = false;
+  camDa = false;
   zeichneLevelWahl();
+  markiereFigur();
   ton.musik(false);
+}
+
+// ---------- Wer fährt? ----------
+const hex = (farbe) => '#' + farbe.toString(16).padStart(6, '0');
+$('namen').insertAdjacentHTML(
+  'beforeend',
+  figuren.map((f, i) => `<div class="name-ort"><button class="name-schild" data-nr="${i}">${f.def.name}</button></div>`).join(''),
+);
+const namenOrte = [...document.querySelectorAll('.name-ort')];
+
+function markiereFigur() {
+  namenOrte.forEach((el, i) => el.firstChild.classList.toggle('gewaehlt', figuren[i] === figur));
+  // der kleine Kopf an der Fortschrittsleiste bekommt Haar- und Hautfarbe der Figur
+  $('fortschritt-kind').style.background = `linear-gradient(${hex(figur.def.haar)} 46%, ${hex(figur.def.haut)} 46%)`;
+}
+
+/** Figur auswählen – sie winkt zur Begrüßung. */
+function waehleFigur(nr) {
+  if (state !== 'menu' || !figuren[nr]) return;
+  figur = figuren[nr];
+  localStorage.setItem('bergabflitzer.figur', figur.def.id);
+  pl.x = startX(figur);
+  figur.winke();
+  ton.start();
+  ton.sfx.hallo();
+  markiereFigur();
+}
+$('namen').addEventListener('click', (e) => {
+  const schild = e.target.closest('.name-schild');
+  if (schild) waehleFigur(+schild.dataset.nr);
+});
+// Antippen der Figur selbst: getroffen ist, wessen Umriss im Bild unter dem Finger liegt
+$('spiel').addEventListener('pointerdown', (e) => {
+  if (state !== 'menu') return;
+  let treffer = -1;
+  let nah = 1e9;
+  figuren.forEach((f, i) => {
+    const b = f.bild;
+    if (!b || e.clientY < b.oben - 12 || e.clientY > b.unten + 16) return;
+    const dx = Math.abs(e.clientX - b.x);
+    if (dx < b.breit && dx < nah) {
+      nah = dx;
+      treffer = i;
+    }
+  });
+  if (treffer >= 0) waehleFigur(treffer);
+});
+
+const _v = new THREE.Vector3();
+/** Schiebt die Namensschilder über die Köpfe und merkt sich, wo jede Figur im Bild steht. */
+function namenAnzeige() {
+  const W = innerWidth;
+  const H = innerHeight;
+  camera.updateMatrixWorld();
+  let ganzUnten = 0;
+  let mitte = 0;
+  figuren.forEach((f, i) => {
+    const x = startX(f) + f.stand.x;
+    const z = REIHE.z + f.stand.z;
+    const y = height(x, z);
+    _v.set(x, y, z).project(camera);
+    const ux = (_v.x * 0.5 + 0.5) * W;
+    const uy = (-_v.y * 0.5 + 0.5) * H;
+    _v.set(x, y + f.stand.hoch, z).project(camera);
+    const ox = (_v.x * 0.5 + 0.5) * W;
+    const oy = (-_v.y * 0.5 + 0.5) * H;
+    f.bild = { x: (ux + ox) / 2, oben: oy, unten: uy, breit: ((uy - oy) / f.stand.hoch) * 0.75 };
+    namenOrte[i].style.transform = `translate(${ox.toFixed(1)}px, ${(oy - 4).toFixed(1)}px) translate(-50%, -100%)`;
+    ganzUnten = Math.max(ganzUnten, uy);
+    mitte += ux / figuren.length;
+  });
+  // die Frage steht unter den Füßen, auf der Startlinie
+  $('wer').style.transform = `translate(${mitte.toFixed(1)}px, ${(ganzUnten + 12).toFixed(1)}px) translate(-50%, 0)`;
 }
 
 /** Die Karten zur Auswahl des Levels, mit Bestzeit und bester Wertung. */
@@ -240,6 +333,7 @@ async function wachBleiben() {
 
 function starte() {
   if (state !== 'menu' && state !== 'finish') return;
+  const ausMenu = state === 'menu';
   ton.start();
   if (TOUCH) {
     neigungStarten();
@@ -248,9 +342,14 @@ function starte() {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
   }
   reset();
+  if (ausMenu) {
+    camDa = false; // Schnitt: die Kamera steht jetzt hinter dem Auto
+    pl.squash = 0.7; // … und die Figur plumpst auf den Sitz
+  }
   state = 'countdown';
   cd = 3.2;
   cdText = '';
+  $('namen').hidden = true;
   $('start').hidden = true;
   $('ziel').hidden = true;
   $('hud').hidden = false;
@@ -314,6 +413,8 @@ initInput((code) => {
   else if (code === 'KeyM') ton.toggleMute();
   else if (code === 'KeyR') neustart();
   else if (/^Digit[1-9]$/.test(code)) waehleLevel(+code.slice(5) - 1);
+  else if (code === 'ArrowLeft' || code === 'KeyA') waehleFigur(figuren.indexOf(figur) - 1);
+  else if (code === 'ArrowRight' || code === 'KeyD') waehleFigur(figuren.indexOf(figur) + 1);
 });
 $('btn-pause').addEventListener('click', () => pause(state !== 'pause'));
 $('btn-neustart').addEventListener('click', neustart);
@@ -687,22 +788,45 @@ const _blick = new THREE.Vector3();
 let camYaw = 0;
 let camTempo = 0;
 let camDa = false;
+const versatz = new THREE.Vector2(); // so weit ist die Bildmitte verschoben (Pixel)
+const versatzZiel = new THREE.Vector2();
 
 function kamera(dt) {
   const jubel = state === 'finish' && zielT > 1.1;
   const menu = state === 'menu' || jubel;
+  const W = innerWidth;
+  const H = innerHeight;
   let fov = 50;
   let rate = 3;
-  if (menu) {
-    // Vor dem Start und im Ziel schaut die Kamera Benni von vorne an
-    // … und rückt ihn zur Seite, neben die Tafel
-    const a = (jubel ? -0.5 : 0.5) + Math.sin(t * 0.35) * 0.4;
+  versatzZiel.set(0, 0);
+  if (state === 'menu') {
+    // Vor dem Start: Blick von vorn auf alle vier – in dem Teil des Bildes, den die Tafel frei lässt
+    const tafel = $('start').getBoundingClientRect();
+    const quer = W > H;
+    const fx0 = quer ? Math.min(tafel.right + 6, W * 0.72) : 0;
+    const fy0 = quer ? 0 : Math.min(tafel.bottom + 6, H * 0.78);
+    const fw = W - fx0;
+    const fh = H - fy0;
+    versatzZiel.set(fx0 + fw / 2 - W / 2, fy0 + fh / 2 - H / 2);
+    fov = 36;
+    const tan = Math.tan((fov * Math.PI) / 360);
+    const breit = REIHE.abstand * (figuren.length - 1) + 1.9; // so viel muss ins Bild passen (Meter)
+    const hoch = 4.0;
+    const dist = Math.max((H * breit) / (2 * tan * fw), (H * hoch) / (2 * tan * fh));
+    const a = Math.sin(t * 0.3) * 0.1;
+    const zr = REIHE.z - 1.3;
+    const yr = base(-zr);
+    _blick.set(0.2, yr + 1.45, zr);
+    _ziel.set(_blick.x + Math.sin(a) * dist, _blick.y + dist * 0.2, zr - Math.cos(a) * dist);
+  } else if (jubel) {
+    // Im Ziel schaut die Kamera die Figur von vorne an … und rückt sie zur Seite, neben die Tafel
+    const a = -0.5 + Math.sin(t * 0.35) * 0.4;
     const sx = Math.sin(a);
     const sz = -Math.cos(a);
-    const seit = innerWidth > innerHeight ? (jubel ? 1.5 : -1.5) : 0;
+    const seit = W > H ? 1.5 : 0;
     _ziel.set(pl.x + sx * 4.4 + sz * seit, pl.y + 1.7, pl.z + sz * 4.4 - sx * seit);
-    // Hochkant liegt die Tafel oben – dann rutscht Benni im Bild nach unten
-    _blick.set(pl.x + sz * seit, pl.y + (innerWidth > innerHeight ? 0.95 : 1.9), pl.z - sx * seit);
+    // Hochkant liegt die Tafel oben – dann rutscht die Figur im Bild nach unten
+    _blick.set(pl.x + sz * seit, pl.y + (W > H ? 0.95 : 1.9), pl.z - sx * seit);
   } else {
     const pathAng = Math.atan(frame(-pl.z).s);
     camYaw = damp(camYaw, pl.heading * 0.55 + pathAng * 0.2, 5, dt);
@@ -727,10 +851,14 @@ function kamera(dt) {
     _blick.set(vx, height(vx, vz) + 1.0 + pl.hop * 0.3, vz);
     fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6; // beim Turbo reißt das Bild auf
     rate = state === 'countdown' ? 2.5 : 9;
+    // Hochkant wäre das Bild seitlich sehr eng: Blickwinkel so weit öffnen, dass man den Weg noch in voller Breite sieht
+    if (camera.aspect < 1.15) fov = Math.min(92, Math.max(fov, (2 * Math.atan(Math.tan(0.56) / camera.aspect) * 180) / Math.PI));
   }
-  if (!camDa) {
+  const neu = !camDa;
+  if (neu) {
     camPos.copy(_ziel);
     camLook.copy(_blick);
+    versatz.copy(versatzZiel);
     camDa = true;
   }
   const k = 1 - Math.exp(-rate * dt);
@@ -743,12 +871,14 @@ function kamera(dt) {
     wackeln = Math.max(0, wackeln - dt * 1.6);
   }
   camera.lookAt(camLook);
-  // Hochkant wäre das Bild seitlich sehr eng: Blickwinkel so weit öffnen, dass man den Weg noch in voller Breite sieht
-  if (camera.aspect < 1.15) fov = Math.min(92, Math.max(fov, (2 * Math.atan(Math.tan(0.56) / camera.aspect) * 180) / Math.PI));
   if (Math.abs(camera.fov - fov) > 0.05) {
-    camera.fov = damp(camera.fov, fov, 4, dt);
+    camera.fov = neu ? fov : damp(camera.fov, fov, 4, dt);
     camera.updateProjectionMatrix();
   }
+  // Bildmitte verschieben, damit die Aufstellung neben der Tafel steht und nicht dahinter
+  versatz.lerp(versatzZiel, k);
+  if (Math.abs(versatz.x) + Math.abs(versatz.y) > 0.5) camera.setViewOffset(W, H, -versatz.x, -versatz.y, W, H);
+  else if (camera.view?.enabled) camera.clearViewOffset();
 }
 
 // ---------- Ein Zeitschritt ----------
@@ -796,8 +926,45 @@ function schritt(dt) {
   hind.update(dt, t, d);
   partikel.update(dt);
 
-  // Figur hinstellen
+  // Vor dem Start stehen alle neben ihren Autos. Danach fährt die gewählte Figur los, die anderen feuern sie an.
+  const imMenu = state === 'menu';
+  for (const f of figuren) {
+    if (f === figur && !imMenu) continue;
+    if (!imMenu && pl.z < -90) {
+      f.root.visible = false; // längst außer Sicht
+      continue;
+    }
+    const x = startX(f);
+    const y = base(-REIHE.z);
+    f.root.position.set(x, y, REIHE.z);
+    f.root.rotation.set(0, 0, 0);
+    const px = x + f.stand.x;
+    const pz = REIHE.z + f.stand.z;
+    f.steh(dt, {
+      t, nick: -Math.atan(slopeAt(-REIHE.z)), dy: height(px, pz) - y, still: window.__spiel?.still,
+      // nach dem Start drehen sich die anderen zum fahrenden Auto und jubeln
+      jubel: !imMenu, zu: Math.atan2(px - pl.x, pz - pl.z),
+    });
+  }
+  ring.visible = imMenu;
+  if (imMenu) {
+    const x = startX(figur) + figur.stand.x;
+    const z = REIHE.z + figur.stand.z;
+    ring.position.set(x, height(x, z) + 0.1, z);
+    ring.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(-z)), 0, 0);
+    ring.scale.setScalar(1 + Math.sin(t * 5) * 0.06);
+    // ab und zu winkt jemand von sich aus
+    gruss -= dt;
+    if (gruss <= 0) {
+      gruss = 5 + Math.random() * 4;
+      const andere = figuren.filter((f) => f !== figur);
+      andere[Math.floor(Math.random() * andere.length)].winke();
+    }
+  }
+
+  // Die fahrende Figur
   const r = figur.root;
+  if (!imMenu) {
   r.position.set(pl.x, pl.y + pl.hop, pl.z);
   // Beim Schlingern dreht sich das Auto sichtbar quer
   r.rotation.y = -pl.heading + Math.sin(pl.schlingerT * FAHR.schlingerTakt + 1.2) * 0.55 * Math.min(1, pl.schlingerT / 0.4);
@@ -812,6 +979,8 @@ function schritt(dt) {
     t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
     squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
   });
+  if (state === 'countdown') pl.squash = Math.max(0, pl.squash - dt * 5);
+  }
 
   // Schutzblase: bläst sich auf, wabert leicht und zerplatzt, wenn sie einen Rempler abfängt
   blasen.forEach((bl, i) => {
@@ -827,6 +996,7 @@ function schritt(dt) {
     bl.mesh.material.uniforms.kraft.value = bl.platzt > 0 ? platzt : 1;
   });
 
+  schatten.visible = !imMenu;
   schatten.position.set(pl.x, pl.y + (pl.rampe ? pl.hop : 0) + 0.11, pl.z);
   schatten.rotation.set(-Math.PI / 2 - Math.atan(slopeAt(d)), 0, -pl.heading);
   const sk = 1 / (1 + pl.hop * 0.35);
@@ -848,7 +1018,7 @@ let gezeigteSterne = -1;
 let gezeigteLinien = -1;
 let gezeigteSchilde = -1;
 function anzeige() {
-  if (state === 'menu') return;
+  if (state === 'menu') return namenAnzeige();
   if (sterne !== gezeigteSterne) {
     // Die Sternen-Anzeige hüpft bei jedem eingesammelten Stern
     const el = $('sterne');
@@ -912,7 +1082,8 @@ function bild(jetzt) {
 requestAnimationFrame(bild);
 
 window.__spiel = {
-  pl, camera, figur, renderer, input, ladeLevel,
+  pl, camera, scene, figuren, waehleFigur, renderer, input, ladeLevel,
+  get figur() { return figur; },
   get hind() { return hind; },
   get level() { return level; },
   get bruecken() { return BRUECKEN; },
