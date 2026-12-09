@@ -798,7 +798,7 @@ function sternGeo() {
 
 // ---------- Aufbau ----------
 
-export function buildObstacles(scene, level) {
+export function buildObstacles(scene, level, fahr) {
   const rng = mulberry32(level.saat);
   const group = new THREE.Group();
   scene.add(group);
@@ -865,17 +865,14 @@ export function buildObstacles(scene, level) {
   // hinter der Schanze, sammelt dort noch Sterne ein und braucht danach Zeit für das nächste Hindernis.
   // Bei weniger Schwerkraft (Mond) fliegt man höher und weiter: Der Sternenbogen folgt der Flugbahn,
   // und die freie Zone dahinter wird um das länger, was der Flug weiter reicht.
-  const leicht = level.schwerkraft ?? 1;
-  const weiter = 40 * (1 / leicht - 1);
+  // Der Flug bei fast vollem Tempo des Levels (fahr = Werte aus der Fahrphysik): Sekunden in der Luft und Weite.
+  const tempo = fahr.tempo * 0.93;
+  const hoch = fahr.absprung(tempo);
+  const KANTE_H = 0.8; // so hoch steht man an der Kante der Schanze
+  const flug = (hoch + Math.sqrt(hoch * hoch + 2 * fahr.schwerkraft * KANTE_H)) / fahr.schwerkraft;
+  const weit = tempo * flug;
   const FREI_VOR = 18;
-  const FREI_NACH = 78 + weiter;
-  const bogen =
-    leicht === 1
-      ? [2.1, 3.0, 3.2, 2.6, 1.6]
-      : [0, 1, 2, 3, 4].map((i) => {
-          const zeitpunkt = (4.2 + (i * 4.5) / leicht) / 23; // Sekunden nach dem Absprung bei mittlerem Tempo
-          return 1.5 + 9.9 * zeitpunkt - 10.5 * leicht * zeitpunkt * zeitpunkt;
-        });
+  const FREI_NACH = weit + 52;
   // Besondere Abschnitte: Im Steilstück und in der engen Schlucht liegt nichts im Weg, nur Sterne.
   // Hinter dem Steilstück ist man sehr schnell – dort bleibt der Weg noch ein gutes Stück frei.
   const RUHE_VOR = 14;
@@ -893,8 +890,11 @@ export function buildObstacles(scene, level) {
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
     add('rampe', best, 0);
-    starArc(best + 6, 0, bogen, 4.5 / leicht);
-    starLine(best + 36 + weiter, 0, 4, 4); // Sterne in der Landezone
+    for (const anteil of [0.16, 0.33, 0.5, 0.67, 0.84]) {
+      const t = anteil * flug;
+      star(best + 1.2 + tempo * t, 0, KANTE_H + hoch * t - 0.5 * fahr.schwerkraft * t * t + 0.7);
+    }
+    starLine(best + 1.2 + weit + 5, 0, 4, 4); // Sterne in der Landezone
     return best;
   });
   // Auch auf Brücken und kurz davor und dahinter liegt nichts im Weg – dort gibt es nur Sterne.

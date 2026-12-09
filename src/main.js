@@ -48,6 +48,9 @@ const FAHR = {
   schildMax: 1, // Schild oder kein Schild – ansparen lässt er sich nicht (bis zu 3 Blasen wären vorbereitet)
 };
 
+/** Mit so viel Schwung nach oben verlässt man die Schanze – je schneller, desto höher. */
+const absprung = (tempo) => clamp(tempo * 0.3 + 3, 6.5, 12.5);
+
 // ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
 const KAMERA = {
   abstand: 5.4,
@@ -154,7 +157,7 @@ function ladeLevel(nr) {
   lampe.intensity = T.lampe || 0;
   schwerkraft = FAHR.schwerkraft * (level.schwerkraft ?? 1);
   welt = buildWorld(scene, T);
-  hind = buildObstacles(scene, level);
+  hind = buildObstacles(scene, level, { tempo: Math.sqrt((FAHR.hangkraft * level.bahn.gefaelle) / FAHR.luft), schwerkraft, absprung });
   if (retter) {
     scene.remove(retter);
     retter.traverse((o) => o.geometry?.dispose());
@@ -447,6 +450,8 @@ function autopilot(d, pathAng, perp) {
   let ziel = 0;
   let bestWert = -1e9;
   let sprung = false;
+  // am Abgrund hält er Abstand zur Kante und lenkt behutsamer
+  const kante = [-1, 1].find((s) => randBei(d + 12, s)?.art === 'abgrund' || randBei(d, s)?.art === 'abgrund') || 0;
   for (const kand of [-3.1, -2.3, -1.15, 0, 1.15, 2.3, 3.1]) {
     let frei = 3;
     for (const o of hind.list) {
@@ -455,7 +460,7 @@ function autopilot(d, pathAng, perp) {
       if (dd < -1 || dd > 34) continue;
       frei = Math.min(frei, Math.abs(kand - o.lat) - o.halfW - 0.5);
     }
-    const wert = Math.min(frei, 1.2) * 3 - Math.abs(kand - perp) * 0.25 - Math.abs(kand) * 0.1;
+    const wert = Math.min(frei, 1.2) * 3 - Math.abs(kand - perp) * 0.25 - Math.abs(kand) * 0.1 - Math.max(0, kand * kante - 1.2) * 1.5;
     if (wert > bestWert) {
       bestWert = wert;
       ziel = kand;
@@ -466,7 +471,8 @@ function autopilot(d, pathAng, perp) {
     const dd = o.d - d;
     if (dd > 0 && dd < 2 + pl.speed * 0.2 && Math.abs(perp - o.lat) < o.halfW + 0.7 && o.h < 1) sprung = true;
   }
-  const wunsch = pathAng + clamp((ziel - perp) * 0.22, -0.55, 0.55);
+  const weit = kante ? 0.35 : 0.55;
+  const wunsch = pathAng + clamp((ziel - perp) * 0.22, -weit, weit);
   return { st: clamp((wunsch - pl.heading) * 5, -1, 1), sprung };
 }
 
@@ -621,7 +627,7 @@ function fahre(dt, steuerbar) {
       pl.rampe = rf;
     } else if (pl.rampe && pl.rampe.p > 0.55) {
       pl.grounded = false; // über die Kante der Schanze hinaus
-      pl.vhop = clamp(pl.speed * 0.3 + 3, 6.5, 12.5);
+      pl.vhop = absprung(pl.speed);
       // Kunststück: einmal um die eigene Achse, genau so lange, wie der Flug dauert
       pl.trick = Math.random() < 0.5 ? -1 : 1;
       pl.trickT = 0;
@@ -750,7 +756,8 @@ function fahre(dt, steuerbar) {
   sternSerieT -= dt;
   for (const s of hind.stars) {
     if (s.taken || Math.abs(s.d - d) > 3) continue;
-    if (Math.hypot(pl.x - s.x, pl.z - s.z) < 1.35 && Math.abs(s.h - (pl.hop + 0.7)) < 1.4) {
+    // im Flug reicht man weiter nach oben und unten – sonst fliegt man bei vollem Tempo über die Sterne hinweg
+    if (Math.hypot(pl.x - s.x, pl.z - s.z) < 1.35 && Math.abs(s.h - (pl.hop + 0.7)) < (pl.grounded ? 1.4 : 3.4)) {
       s.taken = true;
       s.mesh.visible = false;
       sterne++;
@@ -916,6 +923,15 @@ let camDa = false;
 const versatz = new THREE.Vector2(); // so weit ist die Bildmitte verschoben (Pixel)
 const versatzZiel = new THREE.Vector2();
 
+/** Höhe dessen, worauf man an dieser Stelle fährt: auf der Brücke die Planken, sonst der Boden. */
+function fahrbahn(x, z) {
+  if (brueckeBei(-z)) {
+    const f = frame(-z);
+    if (Math.abs((x - f.c) * f.n) < HALF_W + 0.5) return base(-z);
+  }
+  return height(x, z);
+}
+
 function kamera(dt) {
   const jubel = state === 'finish' && zielT > 1.1;
   const menu = state === 'menu' || jubel;
@@ -971,7 +987,7 @@ function kamera(dt) {
     const voraus = KAMERA.voraus + camTempo * KAMERA.vorausJeTempo;
     const tx = pl.x + bx * dist;
     const tz = pl.z + bz * dist;
-    const ty = Math.max(pl.y + hoch + pl.hop * 0.45, height(tx, tz) + 1.5);
+    const ty = Math.max(pl.y + hoch + pl.hop * 0.45, fahrbahn(tx, tz) + 1.5);
     _ziel.set(tx, ty, tz);
     // Die Kamera zieht weich nach; ein Vorhalt gleicht aus, dass sie sonst bei Tempo zu weit zurückfällt
     const vor = (pl.speed / 9) * 0.7;
@@ -979,7 +995,7 @@ function kamera(dt) {
     _ziel.z -= Math.cos(pl.heading) * vor;
     const vx = pl.x - bx * voraus;
     const vz = pl.z - bz * voraus;
-    _blick.set(vx, height(vx, vz) + 1.0 + pl.hop * 0.3, vz);
+    _blick.set(vx, fahrbahn(vx, vz) + 1.0 + pl.hop * 0.3, vz); // auf der Brücke den Planken folgen, nicht der Schlucht darunter
     fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6; // beim Turbo reißt das Bild auf
     rate = state === 'countdown' ? 2.5 : 9;
     // Hochkant wäre das Bild seitlich sehr eng: Blickwinkel so weit öffnen, dass man den Weg noch in voller Breite sieht

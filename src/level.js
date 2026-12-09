@@ -9,7 +9,7 @@ export const LEVEL = [
     saat: 20261206, // Startwert für den Zufall: gleiche Zahl = gleiche Strecke
     bahn: {
       len: 1500, // Meter bis ins Ziel
-      gefaelle: 0.16,
+      gefaelle: 0.20,
       kurven: [[9, 38, 0.6], [5, 17, 1.9], [3.5, 71, 4.0]], // Ausschlag (m), Länge, Versatz
       wellen: [[2.6, 45, 1.0], [1.1, 17, 2.2]], // Kuppen und Senken
       bruecken: [0.51], // Anteil der Strecke, an dem eine Brücke über eine Schlucht führt
@@ -25,8 +25,8 @@ export const LEVEL = [
     schanzen: [0.18, 0.4, 0.62, 0.84], // Anteil der Strecke
     // Was wie oft vorkommt
     arten: { stein: 2.6, stamm: 2.4, igel: 2, schaf: 2, pfuetze: 2, oel: 3.2, matsch: 1.5, maulwurf: 2, turbo: 2.2 },
-    luecke: [46, 34], // Abstand zwischen Hindernissen am Start und kurz vor dem Ziel
-    wertung: { drei: 82, zwei: 105 }, // Sekunden für drei bzw. zwei Sterne
+    luecke: [52, 38], // Abstand zwischen Hindernissen am Start und kurz vor dem Ziel
+    wertung: { drei: 73, zwei: 92 }, // Sekunden für drei bzw. zwei Sterne
     abseits: 'Zurück auf den Weg – auf der Wiese bist du langsam!',
     thema: {
       deko: 'sommer',
@@ -64,7 +64,7 @@ export const LEVEL = [
     saat: 20261224,
     bahn: {
       len: 1800,
-      gefaelle: 0.18,
+      gefaelle: 0.23,
       kurven: [[10, 41, 2.1], [6, 16.5, 0.4], [4, 83, 1.2]],
       wellen: [[3.0, 52, 0.3], [1.3, 21, 1.4]],
       bruecken: [0.57],
@@ -77,8 +77,8 @@ export const LEVEL = [
     },
     schanzen: [0.13, 0.3, 0.48, 0.66, 0.84],
     arten: { schneeball: 2.6, schneestamm: 2.4, pinguin: 2.2, schneemann: 2.2, eis: 3.6, turbo: 2.2 },
-    luecke: [42, 30],
-    wertung: { drei: 94, zwei: 120 },
+    luecke: [46, 33],
+    wertung: { drei: 79, zwei: 99 },
     abseits: 'Zurück auf die Bahn – im Tiefschnee bist du langsam!',
     thema: {
       deko: 'winter',
@@ -115,7 +115,7 @@ export const LEVEL = [
     saat: 20270115,
     bahn: {
       len: 1650,
-      gefaelle: 0.165,
+      gefaelle: 0.24,
       kurven: [[11, 44, 3.3], [5, 19, 1.1], [3, 67, 0.2]],
       wellen: [[3.4, 58, 2.0], [1.2, 19, 0.6]],
       bruecken: [0.44],
@@ -127,8 +127,8 @@ export const LEVEL = [
     },
     schanzen: [0.15, 0.33, 0.6, 0.8],
     arten: { fels: 2.4, saeule: 2.4, skorpion: 2, kaktus: 2, kamel: 1.6, erdmann: 2, treibsand: 2.4, oel: 2, turbo: 2.2 },
-    luecke: [44, 32],
-    wertung: { drei: 87, zwei: 110 },
+    luecke: [48, 34],
+    wertung: { drei: 70, zwei: 88 },
     abseits: 'Zurück auf den Weg – im tiefen Sand bist du langsam!',
     thema: {
       deko: 'wueste',
@@ -170,7 +170,7 @@ export const LEVEL = [
     saat: 20270214,
     bahn: {
       len: 1750,
-      gefaelle: 0.17,
+      gefaelle: 0.25,
       kurven: [[10, 36, 1.4], [6, 15, 2.6], [4, 90, 0.7]],
       wellen: [[2.8, 40, 0.5], [1.2, 15, 1.9]],
       bruecken: [0.3, 0.7], // zwei Brücken über Lavaströme,
@@ -182,8 +182,8 @@ export const LEVEL = [
     },
     schanzen: [0.12, 0.45, 0.58, 0.86],
     arten: { kokos: 2.4, palmstamm: 2.4, krabbe: 2.2, tiki: 2, schildi: 2, banane: 2.6, lava: 2, pfuetze: 1.5, turbo: 2.2 },
-    luecke: [42, 30],
-    wertung: { drei: 96, zwei: 121 },
+    luecke: [46, 32],
+    wertung: { drei: 77, zwei: 97 },
     abseits: 'Zurück auf den Weg – im Dschungel bist du langsam!',
     thema: {
       deko: 'tropen',
@@ -225,7 +225,7 @@ export const LEVEL = [
     schwerkraft: 0.7, // auf dem Mond springt man höher und weiter
     bahn: {
       len: 1700,
-      gefaelle: 0.165,
+      gefaelle: 0.25,
       kurven: [[10, 47, 0.9], [5.5, 18, 2.8], [3.5, 77, 1.6]],
       wellen: [[3.2, 61, 1.3], [1.0, 23, 0.4]],
       bruecken: [0.52],
@@ -237,8 +237,8 @@ export const LEVEL = [
     },
     schanzen: [0.14, 0.34, 0.68, 0.86],
     arten: { mondstein: 2.4, rohr: 2.2, rover: 2, alien: 2, satellit: 1.6, wurm: 2, krater: 2.4, schleim: 2.2, turbo: 2.2 },
-    luecke: [50, 38], // mehr Abstand: die Sprünge sind länger
-    wertung: { drei: 89, zwei: 113 },
+    luecke: [56, 42], // mehr Abstand: die Sprünge sind länger
+    wertung: { drei: 70, zwei: 89 },
     abseits: 'Zurück auf die Piste – im Mondstaub bist du langsam!',
     thema: {
       deko: 'mond',
@@ -284,7 +284,7 @@ export const LEVEL = [
     saat: 20270418,
     bahn: {
       len: 1600,
-      gefaelle: 0.16,
+      gefaelle: 0.26,
       kurven: [[9.5, 40, 2.4], [5.5, 16, 0.9], [4, 69, 3.1]],
       wellen: [[2.9, 49, 2.6], [1.1, 18, 1.0]],
       bruecken: [0.48],
@@ -296,8 +296,8 @@ export const LEVEL = [
     },
     schanzen: [0.16, 0.36, 0.63, 0.83],
     arten: { seeigel: 2.4, mast: 2.3, kugelfisch: 2.1, krake: 1.8, qualle: 2, aal: 2, algen: 2.3, tinte: 2.2, blubber: 1.8, turbo: 2.2 },
-    luecke: [44, 32],
-    wertung: { drei: 86, zwei: 109 },
+    luecke: [48, 33],
+    wertung: { drei: 67, zwei: 84 },
     abseits: 'Zurück auf den Weg – im Seegras bist du langsam!',
     thema: {
       deko: 'meer',
@@ -344,7 +344,7 @@ export const LEVEL = [
     saat: 20271031,
     bahn: {
       len: 1650,
-      gefaelle: 0.165,
+      gefaelle: 0.28,
       kurven: [[10.5, 43, 1.7], [6, 17.5, 3.4], [3.5, 80, 0.5]],
       wellen: [[2.7, 47, 1.9], [1.2, 20, 0.2]],
       bruecken: [0.4],
@@ -356,8 +356,8 @@ export const LEVEL = [
     },
     schanzen: [0.13, 0.3, 0.6, 0.82],
     arten: { kuerbis: 2.5, zaun: 2.3, katze: 2.1, gespenst: 2, scheuche: 1.7, geistlein: 2, laub: 2.6, netz: 2.2, pfuetze: 1.5, turbo: 2.2 },
-    luecke: [45, 33],
-    wertung: { drei: 87, zwei: 109 },
+    luecke: [48, 33],
+    wertung: { drei: 68, zwei: 85 },
     abseits: 'Zurück auf den Weg – im dunklen Wald bist du langsam!',
     thema: {
       deko: 'nacht',
