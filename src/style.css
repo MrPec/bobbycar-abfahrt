@@ -636,13 +636,17 @@ button.zweit {
   .knoepfe {
     gap: 8px;
   }
+  /* vier Level: zwei Reihen mit je zwei Karten */
   #level-wahl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     margin: 4px 0 0;
-    gap: 8px;
+    gap: 6px;
   }
   .karte {
-    font-size: 13px;
-    padding: 1px 10px 1px 6px;
+    font-size: 12px;
+    padding: 1px 6px 1px 4px;
+    column-gap: 5px;
     border-width: 3px;
     border-radius: 14px;
     box-shadow: 0 4px 0 var(--kontur);

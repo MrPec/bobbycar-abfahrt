@@ -543,23 +543,36 @@ function fahre(dt, steuerbar) {
     pl.x = f.c + perp / f.n;
     pl.y = height(pl.x, pl.z);
   }
-  // Unten in der Schlucht: durch den Bach – oder im Winter über das Eis
-  const imBach = !!br && !aufBruecke && pl.grounded && pl.y < br.wasser;
+  // Unten in der Schlucht: durch den Bach – im Winter über das Eis, auf der Vulkaninsel über Lava
+  const { eis, lava } = level.thema.wasser;
+  let obenauf = false; // Eis trägt, von der Lava prallt man ab
+  if (br && !aufBruecke && (eis || lava) && pl.y < br.wasser) {
+    pl.y = br.wasser;
+    obenauf = true;
+  }
+  const imBach = !!br && !aufBruecke && pl.grounded && (obenauf || pl.y < br.wasser);
   if (imBach) {
-    const eis = level.thema.wasser.eis;
-    if (eis) pl.y = br.wasser;
     if (!pl.imBach) {
       if (eis) {
         pl.schlingerT = FAHR.schlingerDauer;
         ton.sfx.rutsch();
         rufe('Glatteis!');
+      } else if (lava) {
+        // Heiß! Das Auto hüpft von selbst wieder hoch – so hopst man über den Lavastrom
+        pl.grounded = false;
+        pl.vhop = 7.5;
+        pl.rampe = null;
+        pl.speed *= 0.85;
+        ton.sfx.zisch();
+        rufe('Heiß! Heiß!');
+        partikel.burst(26, pl.x, br.wasser + 0.1, pl.z, 4, 6, { colors: [0xff7a1f, 0xffd23a, 0xff4a1a], size: 0.14, life: 0.7, g: 12 });
       } else {
         pl.speed *= 0.6;
         ton.sfx.platsch();
         rufe('Platsch!');
         partikel.burst(30, pl.x, br.wasser + 0.1, pl.z, 4, 7, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.14, life: 0.8, g: 16 });
       }
-    } else if (!eis && pl.staubT <= 0.02 && pl.speed > 2) {
+    } else if (!eis && !lava && pl.staubT <= 0.02 && pl.speed > 2) {
       partikel.burst(3, pl.x, br.wasser + 0.1, pl.z, 2, 3, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.1, life: 0.5, g: 14 });
     }
   }
@@ -626,28 +639,33 @@ function fahre(dt, steuerbar) {
       continue;
     }
     if (o.typ === 'lache') {
-      // Wasser, Öl, Matsch, Eis: nur wer am Boden hindurchfährt, bekommt es ab – drüberspringen hilft
+      // Wasser, Öl, Matsch, Eis, Lava: nur wer am Boden hindurchfährt, bekommt es ab – drüberspringen hilft
       if (pl.grounded && pl.pfuetzeT <= 0 && Math.hypot(pl.x - o.x, pl.z - o.z) < o.r) {
         pl.pfuetzeT = 0.8;
-        const spritzer = { size: 0.13, life: 0.7, g: 16 };
-        const wirkung = LACHEN[o.kind].wirkung;
-        if (wirkung === 'rutsch') {
+        const L = LACHEN[o.kind];
+        const spritzer = { size: 0.13, life: 0.7, g: 16, colors: L.spritzer };
+        rufe(L.ruf);
+        if (L.wirkung === 'rutsch') {
           pl.schlingerT = FAHR.schlingerDauer;
           pl.speed *= 0.92;
           ton.sfx.rutsch();
-          const eis = o.kind === 'eis';
-          rufe(eis ? 'Glatteis!' : 'Huiii – rutschig!');
-          partikel.burst(12, pl.x, pl.y + 0.2, pl.z, 3, 3, { ...spritzer, colors: eis ? [0xffffff, 0xc9ecff, 0x8fc4e6] : [0x2b2b33, 0x9a6bff, 0x3fd6c8] });
-        } else if (wirkung === 'matsch') {
+          partikel.burst(12, pl.x, pl.y + 0.2, pl.z, 3, 3, spritzer);
+        } else if (L.wirkung === 'matsch') {
           pl.speed *= 0.5;
           ton.sfx.platsch(true);
-          rufe('Matsch!');
-          partikel.burst(26, pl.x, pl.y + 0.2, pl.z, 4, 6, { ...spritzer, colors: [0x7a4e2e, 0x9b6b43, 0x5e3b22] });
+          partikel.burst(26, pl.x, pl.y + 0.2, pl.z, 4, 6, spritzer);
+        } else if (L.wirkung === 'heiss') {
+          // Lavafleck: Das Auto macht vor Schreck einen Satz in die Luft
+          pl.speed *= 0.85;
+          pl.grounded = false;
+          pl.vhop = 6.5;
+          pl.rampe = null;
+          ton.sfx.zisch();
+          partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, spritzer);
         } else {
           pl.speed *= 0.78;
           ton.sfx.platsch();
-          rufe('Platsch!');
-          partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, { ...spritzer, colors: [0x79cdfc, 0xc4ecff, 0xffffff] });
+          partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, spritzer);
         }
       }
       continue;

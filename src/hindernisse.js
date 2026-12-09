@@ -132,6 +132,157 @@ const MODELLE = {
     return b;
   },
 
+  // ---------- Wüste ----------
+
+  fels: (b) =>
+    b
+      .add(knubbel(0.8), 0xd6a36a, { p: [0, 0.4, 0], s: [1, 0.8, 0.95] })
+      .add(knubbel(0.36), 0xe3b983, { p: [0.62, 0.2, 0.3] })
+      .add(knubbel(0.25), 0xc9925a, { p: [-0.6, 0.13, 0.4] }),
+
+  // umgestürzte Säule: liegt quer, man springt drüber
+  saeule: (b) => {
+    b.add(zylinder(0.34, 0.34, 3.5, 14), 0xeadbb8, { p: [0, 0.37, 0], r: [0, 0, Math.PI / 2] });
+    for (const x of [-1.2, -0.4, 0.4, 1.2]) b.add(zylinder(0.365, 0.365, 0.09, 14), 0xd9c59a, { p: [x, 0.37, 0], r: [0, 0, Math.PI / 2] });
+    return b.add(new THREE.BoxGeometry(0.28, 0.86, 0.86), 0xf3e6c6, { p: [1.88, 0.42, 0] }).add(new THREE.BoxGeometry(0.22, 0.8, 0.8), 0xd9c59a, { p: [-1.86, 0.4, 0] });
+  },
+
+  // Der Skorpion krabbelt quer über den Weg
+  skorpion: (b) => {
+    const k = 0xd9632e;
+    const d = 0x9c4020;
+    b.add(kugel(0.3, 14, 10), k, { p: [0, 0.22, 0.05], s: [1, 0.62, 1.3] }).add(kugel(0.21, 12, 8), k, { p: [0, 0.22, -0.36], s: [1.1, 0.75, 1] });
+    [[0, 0.32, 0.45], [0, 0.54, 0.62], [0, 0.78, 0.58], [0, 0.9, 0.4]].forEach((p, i) => b.add(kugel(0.13 - i * 0.012, 10, 8), i % 2 ? d : k, { p }));
+    b.add(kegel(0.06, 0.2, 6), 0x2b2222, { p: [0, 0.92, 0.22], r: [-1.9, 0, 0] }); // Stachel
+    for (const s of [1, -1]) {
+      b.limb([s * 0.2, 0.22, -0.4], [s * 0.42, 0.26, -0.62], 0.05, d)
+        .add(kugel(0.14, 10, 8), k, { p: [s * 0.46, 0.28, -0.76], s: [0.8, 0.6, 1.2] }) // Schere
+        .add(kugel(0.05, 6, 5), 0xffffff, { p: [s * 0.09, 0.35, -0.5] })
+        .add(kugel(0.026, 6, 5), 0x15151c, { p: [s * 0.09, 0.36, -0.545] });
+      for (const z of [-0.12, 0.08, 0.28]) b.limb([s * 0.22, 0.2, z], [s * 0.46, 0.03, z + 0.04], 0.03, d);
+    }
+    return b;
+  },
+
+  kaktus: (b) => {
+    const g = 0x4fa860;
+    const hell = 0x5cb86c;
+    b.limb([0, 0, 0], [0, 1.6, 0], 0.36, g)
+      .limb([0.3, 0.8, 0], [0.8, 0.9, 0], 0.17, g)
+      .limb([0.8, 0.9, 0], [0.8, 1.45, 0], 0.17, hell)
+      .limb([-0.3, 1.05, 0], [-0.75, 1.15, 0], 0.16, g)
+      .limb([-0.75, 1.15, 0], [-0.75, 1.6, 0], 0.16, hell)
+      .add(kugel(0.15, 8, 6), 0xff7ab8, { p: [0.04, 2.02, 0] }); // Blüte
+    // freundliches Gesicht
+    for (const s of [1, -1]) b.add(kugel(0.05, 8, 6), 0x23232b, { p: [s * 0.13, 1.35, -0.34] });
+    return b.add(new THREE.TorusGeometry(0.1, 0.022, 6, 10, Math.PI), 0x23232b, { p: [0, 1.22, -0.35], r: [0, 0, Math.PI] });
+  },
+
+  kamel: (b) => {
+    const f = 0xd9a865;
+    const d = 0xb98548;
+    b.add(kugel(0.55, 14, 10), f, { p: [0, 1.25, 0.1], s: [0.85, 0.8, 1.45] })
+      .add(kugel(0.32, 12, 8), f, { p: [0, 1.72, -0.12] }) // zwei Höcker
+      .add(kugel(0.29, 12, 8), f, { p: [0, 1.68, 0.42] })
+      .add(kugel(1, 12, 8), 0xd9272e, { p: [0, 1.5, 0.15], s: [0.5, 0.2, 0.3] }) // Decke
+      .limb([0, 1.35, -0.6], [0, 2.02, -0.95], 0.16, f)
+      .add(kugel(0.24, 12, 10), f, { p: [0, 2.14, -1.1], s: [0.85, 0.85, 1.3] })
+      .add(kugel(0.14, 10, 8), d, { p: [0, 2.06, -1.38], s: [1.1, 0.8, 0.8] })
+      .limb([0, 1.3, 0.85], [0, 0.9, 1.0], 0.04, d); // Schwanz
+    for (const s of [1, -1]) {
+      b.add(kugel(0.05, 8, 6), 0xffffff, { p: [s * 0.14, 2.22, -1.26] })
+        .add(kugel(0.028, 6, 5), 0x1c1414, { p: [s * 0.14, 2.22, -1.3] })
+        .add(kugel(0.07, 8, 6), d, { p: [s * 0.19, 2.34, -1.0], s: [0.6, 1.2, 0.8] });
+      for (const z of [-0.45, 0.6]) b.limb([s * 0.27, 0.98, z], [s * 0.27, 0.1, z], 0.085, d).add(kugel(0.11, 8, 6), 0x6e4a2a, { p: [s * 0.27, 0.07, z - 0.02], s: [1, 0.6, 1.2] });
+    }
+    return b;
+  },
+
+  // Das Erdmännchen schaut aus seinem Sandhügel
+  erdmann: (b) => {
+    const f = 0xd9b27a;
+    const hell = 0xf0d9ae;
+    b.add(new THREE.SphereGeometry(0.62, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe3c078, { s: [1, 0.5, 1] })
+      .add(kugel(0.2, 12, 10), f, { p: [0, 0.45, 0], s: [1, 1.7, 0.9] })
+      .add(kugel(0.14, 10, 8), hell, { p: [0, 0.42, 0.1], s: [0.9, 1.6, 0.6] })
+      .add(kugel(0.17, 12, 10), f, { p: [0, 0.86, 0.02] })
+      .add(kugel(0.075, 8, 6), hell, { p: [0, 0.82, 0.16] })
+      .add(kugel(0.03, 6, 5), 0x2b2222, { p: [0, 0.84, 0.235] });
+    for (const s of [1, -1])
+      b.add(kugel(0.05, 8, 6), 0x4a3426, { p: [s * 0.075, 0.9, 0.14], s: [1, 1.1, 0.5] })
+        .add(kugel(0.018, 6, 5), 0xffffff, { p: [s * 0.07, 0.91, 0.168] })
+        .add(kugel(0.04, 6, 5), 0x4a3426, { p: [s * 0.15, 0.96, 0] })
+        .limb([s * 0.15, 0.6, 0.06], [s * 0.07, 0.46, 0.2], 0.035, f);
+    return b;
+  },
+
+  // ---------- Tropen ----------
+
+  kokos: (b) => {
+    for (const [x, y, z, r] of [[0, 0.42, 0, 0.44], [0.62, 0.3, 0.26, 0.32], [-0.52, 0.28, 0.32, 0.3], [0.1, 0.92, 0.1, 0.3]]) {
+      b.add(kugel(r, 14, 10), 0x7a4a2a, { p: [x, y, z], s: [1, 0.94, 1] });
+      for (const [dx, dy] of [[-0.3, 0.1], [0.3, 0.1], [0, -0.3]]) b.add(kugel(r * 0.13, 6, 5), 0x3a2416, { p: [x + dx * r * 0.5, y + dy * r * 0.5, z - r * 0.93] });
+    }
+    return b.add(kugel(1, 8, 6), 0x46bd5e, { p: [-0.75, 0.1, -0.25], s: [0.5, 0.05, 0.2], r: [0, 0.5, 0] });
+  },
+
+  // Palmstamm mit ein paar Wedeln am Ende
+  palmstamm: (b) => {
+    for (let i = 0; i < 6; i++) b.add(zylinder(0.3 + (i % 2) * 0.03, 0.34 - (i % 2) * 0.02, 0.62, 12), i % 2 ? 0xa97644 : 0x95653a, { p: [-1.75 + i * 0.6, 0.36, 0], r: [0, 0, Math.PI / 2] });
+    for (const [dz, dreh] of [[-0.3, -0.5], [0, 0], [0.3, 0.5]]) b.add(kugel(1, 8, 6), dz ? 0x3fae4a : 0x55c460, { p: [1.75, 0.34 + Math.abs(dz) * 0.2, dz], s: [0.5, 0.06, 0.2], r: [0, -dreh, 0.2] });
+    return b;
+  },
+
+  // Die Krabbe läuft seitwärts über den Weg
+  krabbe: (b) => {
+    const k = 0xe8452f;
+    const d = 0xc2331f;
+    b.add(kugel(0.34, 14, 10), k, { p: [0, 0.28, 0], s: [1.3, 0.58, 1] });
+    for (const s of [1, -1]) {
+      b.limb([s * 0.14, 0.4, -0.18], [s * 0.16, 0.64, -0.24], 0.03, k)
+        .add(kugel(0.075, 8, 6), 0xffffff, { p: [s * 0.16, 0.68, -0.25] })
+        .add(kugel(0.036, 6, 5), 0x15151c, { p: [s * 0.16, 0.69, -0.31] })
+        .limb([s * 0.36, 0.3, -0.12], [s * 0.6, 0.5, -0.26], 0.05, d)
+        .add(kugel(0.16, 10, 8), k, { p: [s * 0.64, 0.62, -0.3], s: [0.9, 1.1, 0.7] }) // Schere, hochgereckt
+        .add(kugel(0.08, 8, 6), d, { p: [s * 0.58, 0.76, -0.3] });
+      for (const z of [-0.05, 0.12, 0.28]) b.limb([s * 0.36, 0.24, z], [s * 0.62, 0.03, z + 0.05], 0.032, d);
+    }
+    return b.add(new THREE.TorusGeometry(0.07, 0.016, 6, 10, Math.PI), 0x7a1f12, { p: [0, 0.3, -0.335], r: [0, 0, Math.PI] });
+  },
+
+  // geschnitzte Holzfigur
+  tiki: (b) => {
+    const holz = 0x9b6a3c;
+    b.add(new THREE.BoxGeometry(1.0, 0.4, 1.0), 0x7a5230, { p: [0, 0.2, 0] })
+      .add(zylinder(0.46, 0.5, 1.5, 10), holz, { p: [0, 1.1, 0] })
+      .add(new THREE.BoxGeometry(1.05, 0.22, 0.9), 0x7a5230, { p: [0, 1.9, 0] })
+      .add(new THREE.BoxGeometry(0.2, 0.42, 0.2), 0x7a5230, { p: [0, 1.08, -0.47] }) // Nase
+      .add(new THREE.BoxGeometry(0.56, 0.2, 0.1), 0x3a2416, { p: [0, 0.7, -0.47] })
+      .add(new THREE.BoxGeometry(0.46, 0.1, 0.12), 0xffffff, { p: [0, 0.72, -0.48] });
+    for (const s of [1, -1])
+      b.add(kugel(0.14, 10, 8), 0xffffff, { p: [s * 0.2, 1.36, -0.42], s: [1, 1, 0.4] })
+        .add(kugel(0.06, 8, 6), 0x23232b, { p: [s * 0.2, 1.36, -0.47] })
+        .add(new THREE.BoxGeometry(0.3, 0.07, 0.08), 0x3a2416, { p: [s * 0.2, 1.56, -0.45], r: [0, 0, s * -0.35] });
+    // Federschmuck
+    [[-0.3, 0xd9272e, 0.35], [0, 0xffd23a, 0], [0.3, 0x2fa88f, -0.35]].forEach(([x, farbe, dreh]) => b.add(kugel(1, 8, 6), farbe, { p: [x, 2.25, 0], s: [0.13, 0.36, 0.06], r: [0, 0, dreh] }));
+    return b;
+  },
+
+  // Schildkröte: liegt gemütlich auf dem Weg
+  schildi: (b) => {
+    const haut = 0x8fcf6a;
+    b.add(new THREE.SphereGeometry(0.56, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x3f9a5a, { p: [0, 0.1, 0], s: [1, 0.72, 1.15] })
+      .add(kugel(1, 12, 6), 0xd9c88a, { p: [0, 0.1, 0], s: [0.6, 0.08, 0.68] })
+      .add(kugel(0.19, 12, 10), haut, { p: [0, 0.26, 0.66] })
+      .add(kugel(0.08, 8, 6), haut, { p: [0, 0.12, -0.66] });
+    for (const [x, y, z] of [[0, 0.5, 0], [0.26, 0.4, 0.26], [-0.26, 0.4, 0.26], [0.26, 0.4, -0.26], [-0.26, 0.4, -0.26]]) b.add(kugel(0.13, 8, 6), 0x58b86c, { p: [x, y, z], s: [1, 0.4, 1] });
+    for (const s of [1, -1]) {
+      b.add(kugel(0.035, 6, 5), 0x15151c, { p: [s * 0.09, 0.32, 0.82] });
+      for (const z of [0.38, -0.38]) b.add(kugel(0.16, 8, 6), haut, { p: [s * 0.52, 0.07, z], s: [1.2, 0.4, 0.8] });
+    }
+    return b;
+  },
+
   rampe: (b) => {
     const { w, l, h } = RAMPE;
     const x = w / 2;
@@ -164,6 +315,22 @@ const ART = {
   schaf: { typ: 'gross', r: 0.75, h: 1.6, halfW: 0.8, outline: 0.035 },
   schneemann: { typ: 'gross', r: 0.7, h: 2.2, halfW: 0.8, outline: 0.035 },
   maulwurf: { typ: 'huegel', r: 0.55, h: 0.7, halfW: 0.6, sink: 0.04, outline: 0.03 },
+  // Wüste
+  fels: { typ: 'brocken', r: 0.8, h: 0.85, halfW: 0.85, sink: 0.05, outline: 0.035 },
+  saeule: { typ: 'quer', r: 0.45, h: 0.68, halfW: 2.05, kippen: true, outline: 0.035 },
+  skorpion: { typ: 'laeufer', r: 0.42, h: 0.8, halfW: 0.5, outline: 0.025 },
+  kaktus: { typ: 'gross', r: 0.6, h: 2.0, halfW: 0.85, outline: 0.035 },
+  kamel: { typ: 'gross', r: 0.8, h: 2.3, halfW: 0.85, outline: 0.035 },
+  erdmann: { typ: 'huegel', r: 0.5, h: 0.9, halfW: 0.6, sink: 0.04, outline: 0.028 },
+  // Tropen
+  kokos: { typ: 'brocken', r: 0.75, h: 0.95, halfW: 0.85, sink: 0.04, outline: 0.035 },
+  palmstamm: { typ: 'quer', r: 0.45, h: 0.66, halfW: 2.05, kippen: true, outline: 0.035 },
+  krabbe: { typ: 'laeufer', r: 0.45, h: 0.65, halfW: 0.55, outline: 0.026, watschelt: true, seitwaerts: true },
+  tiki: { typ: 'gross', r: 0.6, h: 2.2, halfW: 0.8, outline: 0.035 },
+  schildi: { typ: 'huegel', r: 0.6, h: 0.6, halfW: 0.7, outline: 0.03 },
+  treibsand: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
+  banane: { typ: 'lache', r: 0.95, h: 0.25, halfW: 1.0, kippen: true },
+  lava: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
   pfuetze: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
   oel: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
   matsch: { typ: 'lache', r: 1.25, h: 0.25, halfW: 1.3, kippen: true },
@@ -176,11 +343,15 @@ const ART = {
  * Flache Lachen: Man kann drüberspringen. Jede wird als Comic-Klecks auf eine Textur gemalt:
  * unregelmäßiger Umriss, dunkler Rand, Glanz und ein paar Spritzer drumherum.
  */
+// wirkung: wasser = bremst ein wenig · rutsch = das Auto schlingert · matsch = bremst kräftig · heiss = man hüpft hoch
 export const LACHEN = {
-  pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff', wirkung: 'wasser', doppelt: true }, // bremst ein wenig
-  oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f', wirkung: 'rutsch', doppelt: true }, // das Auto schlingert
-  matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f', wirkung: 'matsch' }, // bremst kräftig
-  eis: { grund: '#5fb6ee', rand: '#1f5f9e', innen: '#8bd0f8', wirkung: 'rutsch', doppelt: true }, // Glatteis: schlingert wie Öl
+  pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff', wirkung: 'wasser', doppelt: true, ruf: 'Platsch!', spritzer: [0x79cdfc, 0xc4ecff, 0xffffff] },
+  oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f', wirkung: 'rutsch', doppelt: true, ruf: 'Huiii – rutschig!', spritzer: [0x2b2b33, 0x9a6bff, 0x3fd6c8] },
+  matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f', wirkung: 'matsch', ruf: 'Matsch!', spritzer: [0x7a4e2e, 0x9b6b43, 0x5e3b22] },
+  eis: { grund: '#5fb6ee', rand: '#1f5f9e', innen: '#8bd0f8', wirkung: 'rutsch', doppelt: true, ruf: 'Glatteis!', spritzer: [0xffffff, 0xc9ecff, 0x8fc4e6] },
+  treibsand: { grund: '#e3b866', rand: '#a26f33', innen: '#d1a052', wirkung: 'matsch', ruf: 'Treibsand!', spritzer: [0xe3b866, 0xf2d58c, 0xc4904a] },
+  banane: { grund: '#ffd93a', rand: '#7a5a12', innen: '#fff2a0', wirkung: 'rutsch', ruf: 'Huiii – Bananenschale!', spritzer: [0xffd93a, 0xfff2a0, 0xffffff], gross: 0.85 },
+  lava: { grund: '#ff7a1f', rand: '#6b2412', innen: '#ffb02e', wirkung: 'heiss', ruf: 'Heiß! Heiß!', spritzer: [0xff7a1f, 0xffd23a, 0xff4a1a], leuchtet: true },
 };
 
 const lachenTexCache = {};
@@ -227,6 +398,42 @@ function lachenTex(kind, variante) {
     g.strokeStyle = farbe;
     g.stroke();
   };
+
+  const fertig = () => {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return (lachenTexCache[key] = t);
+  };
+
+  if (kind === 'banane') {
+    // Bananenschale: vier Lappen, in der Mitte der Stiel
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.translate(M, M);
+      g.rotate((i / 4) * Math.PI * 2 + 0.5 + rng() * 0.3);
+      g.beginPath();
+      g.moveTo(0, -56);
+      g.quadraticCurveTo(140, -120, 228, 0);
+      g.quadraticCurveTo(140, 84, 0, 56);
+      g.closePath();
+      g.fillStyle = F.grund;
+      g.fill();
+      g.lineWidth = 14;
+      g.strokeStyle = F.rand;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(40, 0);
+      g.quadraticCurveTo(120, -8, 180, 0);
+      g.lineWidth = 22;
+      g.strokeStyle = F.innen;
+      g.stroke();
+      g.restore();
+    }
+    punkt(M, M, 54, '#f2c92e', F.rand, 14);
+    punkt(M, M, 20, '#7a5a12');
+    return fertig();
+  }
 
   // Spritzer außen herum
   for (let i = 0; i < 6; i++) {
@@ -292,6 +499,21 @@ function lachenTex(kind, variante) {
     }
     punkt(M + 85, M - 75, 8, '#ffffff');
     punkt(M + 110, M - 45, 4, '#ffffff');
+  } else if (kind === 'treibsand') {
+    // ein Strudel, der sich nach innen dreht
+    for (let i = 0; i < 5; i++) bogen(M, M, 150 - i * 28, Math.PI * (0.2 + i * 0.45), Math.PI * (1.35 + i * 0.45), i % 2 ? '#f2d58c' : '#b07c3c', 11);
+    punkt(M, M, 16, '#8a5a26');
+  } else if (kind === 'lava') {
+    // glühende Mitte, dunkle Kruste am Rand, Blasen
+    klecks(0.5, 10, 8);
+    g.fillStyle = '#ffe45c';
+    g.fill();
+    bogen(M - 10, M, 135, Math.PI * 1.1, Math.PI * 1.4, '#ffe9a0', 11);
+    for (let i = 0; i < 6; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = 40 + rng() * 100;
+      punkt(M + Math.cos(a) * d, M + Math.sin(a) * d, 8 + rng() * 10, '#ffd23a', '#c2481a', 5);
+    }
   } else {
     bogen(M + 10, M + 10, 105, Math.PI * 0.1, Math.PI * 0.55, '#8f5f3a', 12); // Rührspuren
     bogen(M - 20, M - 10, 70, Math.PI * 0.9, Math.PI * 1.5, '#8f5f3a', 10);
@@ -308,10 +530,7 @@ function lachenTex(kind, variante) {
     }
   }
 
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return (lachenTexCache[key] = t);
+  return fertig();
 }
 
 const lachenGeo = new THREE.PlaneGeometry(3.3, 2.7).rotateX(-Math.PI / 2);
@@ -379,6 +598,12 @@ function modell(kind) {
     flaeche.position.y = 0.085;
     flaeche.receiveShadow = true;
     flaeche.renderOrder = 1;
+    if (LACHEN[kind].gross) flaeche.scale.setScalar(LACHEN[kind].gross);
+    if (LACHEN[kind].leuchtet) {
+      // Lava glüht auch im Schatten
+      flaeche.material.emissiveMap = flaeche.material.map;
+      flaeche.material.emissive.set(0x8a8a8a);
+    }
     g.add(flaeche);
     if (kind === 'matsch') {
       // ein paar Klumpen, damit der Matsch nicht platt wirkt
@@ -663,11 +888,12 @@ export function buildObstacles(scene, level) {
         o.x = p.x;
         o.z = p.z;
         o.mesh.position.set(p.x, base(-p.z) + Math.abs(Math.sin(t * 9 + o.phase)) * 0.04, p.z);
-        o.mesh.rotation.y = p.yaw + (Math.cos(w) > 0 ? -Math.PI / 2 : Math.PI / 2);
+        // Die Krabbe läuft seitwärts und schaut dabei dem Fahrer entgegen
+        o.mesh.rotation.y = p.yaw + (ART[o.kind].seitwaerts ? Math.PI : Math.cos(w) > 0 ? -Math.PI / 2 : Math.PI / 2);
         if (ART[o.kind].watschelt) o.mesh.rotation.z = Math.sin(t * 9 + o.phase) * 0.16;
         o.circles[0].x = p.x;
         o.circles[0].z = p.z;
-      } else if (o.kind === 'maulwurf') {
+      } else if (o.typ === 'huegel') {
         o.mesh.scale.y = 1 + Math.sin(t * 3 + o.phase) * 0.06;
       } else if (o.kind === 'schaf') {
         o.mesh.position.y = o.home.pos.y + Math.max(0, Math.sin(t * 2 + o.phase) - 0.9) * 0.6;

@@ -7,11 +7,19 @@ und ohne Verlieren. Gesteuert wird nur mit **Lenken und Springen**; rollen tut e
 Vor dem Start stehen **Alex, Daniela, Max und Benni** neben ihren Autos. Wer angetippt wird,
 winkt und fährt; die anderen feuern beim Start an. Mit der Tastatur wählen die Pfeiltasten.
 
-Es gibt zwei Level, wählbar auf dem Startbildschirm:
+Es gibt vier Level, wählbar auf dem Startbildschirm:
 
 - **Sommerwiese** (1,5 km): Steine, Schafe, Igel, Maulwürfe, Pfützen, Öl und Matsch.
+  Am Wegrand stehen Windmühlen, Scheunen und Heuballen.
 - **Schneeberg** (1,8 km, etwas steiler): Schneebälle, Schneemänner, Pinguine und Glatteis –
-  alle tragen dort Mütze und Schal.
+  alle tragen dort Mütze und Schal. Am Wegrand: Iglus und Blockhütten.
+- **Pyramidental** (1,65 km): eine Wüste mit Pyramiden, Sphinx, Obelisken und Zelten. Im Weg
+  sind Felsen, umgestürzte Säulen, Kakteen, Kamele, Skorpione, Erdmännchen und **Treibsand**,
+  der kräftig bremst.
+- **Vulkaninsel** (1,75 km): Dschungel mit Vulkanen, Hütten und Totempfählen. Im Weg sind
+  Kokosnüsse, Palmstämme, Krabben, Schildkröten, Holzfiguren und **Bananenschalen**, auf denen
+  man schlingert. Bei **Lava** macht das Auto einen Satz in die Luft – zwei Brücken führen
+  über Lavaströme, und wer unten ankommt, hopst darüber hinweg.
 
 - Auf dem **festen Weg** ist man schnell, auf der **Wiese** wird man deutlich langsamer.
 - **Ausweichen** muss man Steinen, Schafen, Igeln (die laufen quer über den Weg),
@@ -47,7 +55,7 @@ Webspace kopieren lässt.
 | --- | --- |
 | `←` `→` oder `A` `D` | lenken |
 | `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) |
-| `1`, `2` | im Startbildschirm das Level wählen |
+| `1` bis `4` | im Startbildschirm das Level wählen |
 | `P` oder `Esc` | Pause |
 | `M` | Ton an/aus |
 | `R` | Neustart |
@@ -69,6 +77,7 @@ Webspace kopieren lässt.
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe. |
 | `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken. |
+| `src/kulisse.js` | Pflanzen der Wüste und der Tropen und alle Bauten am Wegrand (`MARKEN`): Pyramide, Sphinx, Vulkan, Windmühle, Iglu … |
 | `src/hindernisse.js` | Hindernisse, Schanzen, Turbo-Pfeile und Sterne samt ihrer Verteilung auf der Strecke. |
 | `src/figur.js` | Die vier Fahrer und ihr Rutschauto. Maße, Farben und Kleidung jeder Figur stehen oben in `FIGUREN`. |
 | `src/toon.js` | Comic-Look: Stufen-Schattierung, Konturen, Baukasten für Formen. |
@@ -86,12 +95,15 @@ Startwert für den Zufall (`saat`), die Hindernisse mit ihrer Häufigkeit und di
 Neue Figuren kommen in `src/hindernisse.js` dazu – ein Modell in `MODELLE` und ein Eintrag
 in `ART`, dessen `typ` festlegt, wie sie aufgestellt werden (z. B. `gross` steht allein,
 `laeufer` wandert über den Weg, `quer` liegt quer und will übersprungen werden).
+Eine neue Lache (wie Öl oder Treibsand) braucht zusätzlich einen Eintrag in `LACHEN`.
+Bauten am Wegrand stehen als Liste `marken` im Thema des Levels; neue Bauten kommen
+in `src/kulisse.js` unter `MARKEN` dazu.
 
 ## Zum Ausprobieren
 
 - `?auto` an die Adresse hängen: Die Figur fährt von selbst.
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
-- `?level=schnee`: gleich im Schnee-Level starten.
+- `?level=schnee` (oder `wiese`, `wueste`, `tropen`): gleich in diesem Level starten.
 - `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
 
 ## Ideen für später

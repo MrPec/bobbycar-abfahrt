@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, brueckeBei, cx, base, height, posAt } from './bahn.js';
 import { Builder, gradientMap, vertexToon, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
+import { MARKEN, dekoWueste, dekoTropen } from './kulisse.js';
 
 function canvasTex(w, h, draw, repeat = false) {
   const c = document.createElement('canvas');
@@ -259,6 +260,8 @@ function dekoGeosWinter() {
 
 function dekoGeos(art) {
   if (art === 'winter') return dekoGeosWinter();
+  if (art === 'wueste') return dekoWueste();
+  if (art === 'tropen') return dekoTropen();
   return {
     laub: new Builder()
       .add(zylinder(0.2, 0.32, 3.2, 8), 0x9b6b43, { p: [0, 0.8, 0] })
@@ -320,13 +323,15 @@ function buildDeko(scene, T) {
   const lists = Array.from({ length: nBuckets }, () => ({ laub: [], tanne: [], busch: [], blume: [], pilz: [], stein: [] }));
   const trees = new Map(); // Kollisionskreise der Stämme, nach Strecke sortiert
 
-  // In der Schlucht unter einer Brücke wächst nichts
+  // In der Schlucht unter einer Brücke wächst nichts – und auch nicht dort, wo ein Bau steht
   const imTal = (d, off) => BRUECKEN.some((b) => Math.abs(d - b.mitte) < BRUECKE.lang / 2 && off < 95);
+  const plaetze = markenOrte(T).map((m) => ({ x: m.x, z: m.z, r: m.platz + 1.2 }));
 
   function put(type, d, side, off, s, tint, ueberall = false) {
     if (!ueberall && imTal(d, off)) return null;
     const x = cx(d) + side * off;
     const z = -d;
+    if (plaetze.some((p) => Math.hypot(x - p.x, z - p.z) < p.r)) return null;
     const b = Math.min(nBuckets - 1, Math.floor((d - D_MIN) / BUCKET));
     lists[b][type].push({ x, y: height(x, z) - 0.06, z, s, rot: rng() * 6.28, tint });
     return { x, z };
@@ -335,9 +340,9 @@ function buildDeko(scene, T) {
   for (let d = D_MIN; d < D_MAX; d += 2.2) {
     for (const side of [-1, 1]) {
       const dd = d + rng() * 2;
-      if (rng() < 0.42) {
+      if (rng() < (T.dichte ?? 0.42)) {
         const off = HALF_W + 3.6 + Math.pow(rng(), 1.6) * 100;
-        const type = rng() < 0.58 ? 'laub' : 'tanne';
+        const type = rng() < (T.laubAnteil ?? 0.58) ? 'laub' : 'tanne';
         const s = 0.8 + rng() * 0.6 + off * 0.006;
         const p = put(type, dd, side, off, s, GRUEN[Math.floor(rng() * GRUEN.length)]);
         if (p) {
@@ -346,7 +351,7 @@ function buildDeko(scene, T) {
           trees.get(key).push({ x: p.x, z: p.z, r: 0.42 * s });
         }
       }
-      if (rng() < 0.22) put('busch', dd, side, HALF_W + 1.9 + rng() * 45, 0.7 + rng() * 0.7, GRUEN[Math.floor(rng() * GRUEN.length)]);
+      if (rng() < (T.buesche ?? 0.22)) put('busch', dd, side, HALF_W + 1.9 + rng() * 45, 0.7 + rng() * 0.7, GRUEN[Math.floor(rng() * GRUEN.length)]);
       const blumen = rng() < 0.3 ? 3 : 1;
       for (let i = 0; i < blumen; i++)
         put('blume', dd + rng() * 2, side, HALF_W + 0.5 + Math.pow(rng(), 2) * 26, 0.8 + rng() * 0.7, BLUMEN[Math.floor(rng() * BLUMEN.length)]);
@@ -396,6 +401,55 @@ function buildDeko(scene, T) {
     buckets.push(group);
   });
   return { buckets, trees };
+}
+
+// ---------- Bauten am Wegrand ----------
+
+/** Wo die Bauten eines Levels stehen: [Art, Anteil der Strecke, Seite, Abstand vom Weg, Größe, Drehung]. */
+function markenOrte(T) {
+  return (T.marken || []).map(([art, anteil, seite, weg, gross = 1, dreh = 0]) => {
+    const d = anteil * LEN;
+    return { art, d, seite, gross, dreh, x: cx(d) + seite * weg, z: -d, platz: MARKEN[art].platz * gross };
+  });
+}
+
+function buildMarken(T, deko) {
+  const drehend = [];
+  for (const m of markenOrte(T)) {
+    const M = MARKEN[m.art];
+    // so tief setzen, dass am Hang keine Ecke in der Luft hängt
+    let y = height(m.x, m.z);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, height(m.x + dx * m.platz * 0.7, m.z + dz * m.platz * 0.7));
+    const g = new THREE.Group();
+    g.position.set(m.x, y - 0.25, m.z);
+    g.rotation.y = (m.seite * Math.PI) / 2 + m.dreh; // die Vorderseite schaut zum Weg
+    g.scale.setScalar(m.gross);
+    const mesh = M.bau(new Builder()).mesh({ outline: M.kontur });
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    if (M.dreht) {
+      const teil = M.dreht.bau(new Builder()).mesh({ outline: M.kontur });
+      teil.position.set(...M.dreht.p);
+      g.add(teil);
+      drehend.push(teil);
+    }
+    const eimer = deko.buckets[Math.min(deko.buckets.length - 1, Math.max(0, Math.floor((m.d - D_MIN) / BUCKET)))];
+    eimer.add(g);
+    // Kreise, an denen man abprallt – wie bei den Baumstämmen
+    const cos = Math.cos(g.rotation.y);
+    const sin = Math.sin(g.rotation.y);
+    for (const [kx, kz, kr] of M.kreise || []) {
+      const x = m.x + (kx * cos + kz * sin) * m.gross;
+      const z = m.z + (-kx * sin + kz * cos) * m.gross;
+      // große Bauten reichen über mehrere Abschnitte der Tabelle
+      const kreis = { x, z, r: kr * m.gross };
+      for (let key = Math.floor((-z - kreis.r) / 20); key <= Math.floor((-z + kreis.r) / 20); key++) {
+        if (!deko.trees.has(key)) deko.trees.set(key, []);
+        deko.trees.get(key).push(kreis);
+      }
+    }
+  }
+  return drehend;
 }
 
 // ---------- Brücke ----------
@@ -494,7 +548,7 @@ function buildWasser(b, W) {
         const x = rng() * w;
         const y = 8 + rng() * (h - 16);
         const l = 18 + rng() * 34;
-        g.lineWidth = W.eis ? 2 : 3 + rng() * 2;
+        g.lineWidth = W.eis ? 2 : (3 + rng() * 2) * (W.lava ? 2.2 : 1);
         g.globalAlpha = W.eis ? 0.55 : 0.75;
         g.beginPath();
         if (W.eis) {
@@ -514,11 +568,12 @@ function buildWasser(b, W) {
   tex.repeat.set(14, 2);
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(210, BRUECKE.lang).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial({ map: tex, gradientMap }),
+    // Lava leuchtet von selbst, Wasser und Eis nehmen Licht und Schatten an
+    W.lava ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshToonMaterial({ map: tex, gradientMap }),
   );
   mesh.position.set(cx(b.mitte), b.wasser, -b.mitte);
   mesh.receiveShadow = true;
-  mesh.userData.fliesst = W.eis ? 0 : 0.05;
+  mesh.userData.fliesst = W.eis ? 0 : W.lava ? 0.02 : 0.05;
   return mesh;
 }
 
@@ -612,10 +667,71 @@ function buildBackdrop(T) {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     berge.push(geo.rotateY(dreh).translate(x, y, z));
-    kappen.push(new THREE.ConeGeometry(r * T.kappe, h * T.kappe, 7).rotateY(dreh).translate(x, y + h * (0.5 - T.kappe / 2) + 1, z)); // Schnee
+    if (T.kappe > 0) kappen.push(new THREE.ConeGeometry(r * T.kappe, h * T.kappe, 7).rotateY(dreh).translate(x, y + h * (0.5 - T.kappe / 2) + 1, z)); // Schnee
   }
-  g.add(new THREE.Mesh(mergeGeometries(berge), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
-  g.add(new THREE.Mesh(mergeGeometries(kappen), weiss));
+  const bunt = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  g.add(new THREE.Mesh(mergeGeometries(berge), bunt));
+  if (kappen.length) g.add(new THREE.Mesh(mergeGeometries(kappen), weiss));
+
+  /** Färbt eine Form für die Ferne: unten im Dunst, die Flächen je nach Richtung heller oder dunkler. */
+  const faerbe = (geo, farbe, hoehe) => {
+    const flach = geo.toNonIndexed();
+    flach.computeVertexNormals();
+    const pos = flach.attributes.position;
+    const nor = flach.attributes.normal;
+    const col = new Float32Array(pos.count * 3);
+    const f = new THREE.Color(farbe);
+    for (let k = 0; k < pos.count; k++) {
+      c.copy(f).multiplyScalar(0.86 - nor.getX(k) * 0.16 + nor.getY(k) * 0.1);
+      c.lerpColors(fogC, c.clone(), smoothstep(-0.25, 0.35, pos.getY(k) / hoehe));
+      col.set([c.r, c.g, c.b], k * 3);
+    }
+    flach.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    flach.deleteAttribute('uv');
+    flach.deleteAttribute('normal');
+    return flach;
+  };
+  const rauch = [];
+  if (T.kulisse === 'pyramiden') {
+    // drei riesige Pyramiden am Horizont
+    const teile = [];
+    for (const [ang, dist, h] of [[-0.62, 1150, 330], [-0.36, 1350, 430], [0.7, 1250, 360]])
+      teile.push(faerbe(new THREE.ConeGeometry(h * 1.05, h, 4, 1, true), 0xe6bf7c, h).rotateY(Math.PI / 4 - ang).translate(Math.sin(ang) * dist, -210 + h / 2, -Math.cos(ang) * dist));
+    g.add(new THREE.Mesh(mergeGeometries(teile), bunt));
+  } else if (T.kulisse === 'vulkan') {
+    // ein großer Vulkan voraus: Lava läuft den Hang hinunter, aus dem Krater steigt Rauch
+    const ang = 0.42;
+    const dist = 1250;
+    const h = 560;
+    const r = 600;
+    const ort = new THREE.Vector3(Math.sin(ang) * dist, -300 + h / 2, -Math.cos(ang) * dist);
+    g.add(new THREE.Mesh(faerbe(new THREE.CylinderGeometry(r * 0.2, r, h, 11, 1, true), 0x6a5560, h).translate(ort.x, ort.y, ort.z), bunt));
+    const glut = new THREE.MeshBasicMaterial({ color: 0xff7a1f, fog: false, side: THREE.DoubleSide });
+    const lava = [new THREE.SphereGeometry(r * 0.2, 14, 8).scale(1, 0.45, 1).translate(ort.x, ort.y + h / 2 - 8, ort.z)];
+    for (const [versatz, lang, breit] of [[-0.25, 0.62, 0.1], [0.3, 0.4, 0.08], [0.75, 0.75, 0.07], [-0.85, 0.5, 0.07]]) {
+      // schmale Streifen auf dem Hang, zur Kamera gewandt
+      const unten = r * 0.2 + (r - r * 0.2) * lang;
+      lava.push(
+        new THREE.CylinderGeometry(r * 0.2 + 3, unten + 3, h * lang, 4, 1, true, -ang + versatz - breit / 2, breit).translate(ort.x, ort.y + (h / 2) * (1 - lang), ort.z),
+      );
+    }
+    g.add(new THREE.Mesh(mergeGeometries(lava), glut));
+    const grau = new THREE.MeshBasicMaterial({ color: 0xe9e2df, fog: false });
+    for (let i = 0; i < 6; i++) {
+      const wolke = new THREE.Mesh(knubbel(1, 2), grau);
+      wolke.userData.p = i / 6;
+      g.add(wolke);
+      rauch.push(wolke);
+    }
+    g.userData.update = (dt) => {
+      for (const wolke of rauch) {
+        const p = (wolke.userData.p = (wolke.userData.p + dt * 0.035) % 1);
+        wolke.position.set(ort.x + p * 190, ort.y + h / 2 + 10 + p * 330, ort.z);
+        wolke.scale.setScalar((36 + p * 90) * Math.min(1, p * 8, (1 - p) * 4));
+      }
+    };
+    g.userData.update(0);
+  }
 
   const puffs = [];
   for (let i = 0; i < 12; i++) {
@@ -722,8 +838,10 @@ export function buildWorld(szene, T) {
   scene.add(bogen(LEN, schildTex('ZIEL', { karo: true }), 0x4fc3ff, true));
   for (const rest of [1000, 500, 250]) scene.add(schild(LEN - rest, `Ziel ${rest} m`));
 
+  const drehend = buildMarken(T, deko);
   const backdrop = buildBackdrop(T);
   scene.add(backdrop);
+  let zeit = 0;
   const flocken = buildFlocken(T.flocken);
   scene.add(flocken);
 
@@ -731,6 +849,9 @@ export function buildWorld(szene, T) {
   function update(d, x, y, z, dt = 0) {
     for (const b of deko.buckets) b.visible = b.userData.d1 > d - 60 && b.userData.d0 < d + 430;
     backdrop.position.set(x, y, z);
+    backdrop.userData.update?.(dt);
+    zeit += dt;
+    for (const teil of drehend) teil.rotation.z = zeit * 0.9; // Windmühlenflügel
     flocken.userData.update(dt, x, y + 7, z - 14);
     for (const w of wasser) w.material.map.offset.x += w.userData.fliesst * dt; // der Bach fließt
   }
@@ -738,7 +859,8 @@ export function buildWorld(szene, T) {
   /** Baumstämme in der Nähe von Strecke d. */
   function treesNear(d) {
     const k = Math.floor(d / 20);
-    return [...(deko.trees.get(k - 1) || []), ...(deko.trees.get(k) || []), ...(deko.trees.get(k + 1) || [])];
+    // ein großer Bau steht in mehreren Abschnitten – deshalb jeden Kreis nur einmal
+    return [...new Set([...(deko.trees.get(k - 1) || []), ...(deko.trees.get(k) || []), ...(deko.trees.get(k + 1) || [])])];
   }
 
   /** Räumt das Level wieder ab. */

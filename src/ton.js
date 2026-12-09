@@ -125,8 +125,10 @@ export const sfx = {
   rempler: (kind) => {
     ton(180, 60, 0.25, { type: 'square', vol: 0.16 });
     rausch(0.2, 400, 0.4);
-    if (kind === 'schaf') maeh();
-    else if (kind === 'igel' || kind === 'maulwurf' || kind === 'pinguin') ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+    if (kind === 'schaf' || kind === 'kamel') maeh();
+    else if (['igel', 'maulwurf', 'pinguin', 'skorpion', 'erdmann', 'krabbe', 'schildi'].includes(kind)) ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+    else if (kind === 'kaktus') ton(1700, 900, 0.1, { type: 'triangle', vol: 0.16, delay: 0.04 }); // pieks
+    else if (kind === 'tiki' || kind === 'kokos') ton(240, 120, 0.18, { type: 'square', vol: 0.12, delay: 0.03 }); // hohles Holz
     else if (kind === 'schneemann' || kind === 'schneeball') rausch(0.35, 160, 0.5, 0.03); // dumpfes „Pflumpf“
   },
   platsch: (matsch) => {
@@ -149,6 +151,11 @@ export const sfx = {
   juhu: () => {
     ton(700, 1250, 0.18, { type: 'triangle', vol: 0.16 });
     ton(1250, 1050, 0.22, { type: 'triangle', vol: 0.16, delay: 0.18 });
+  },
+  zisch: () => {
+    // heiße Lava
+    rausch(0.45, 3200, 0.35);
+    ton(900, 250, 0.3, { vol: 0.1 });
   },
   hallo: () => [523, 784].forEach((f, i) => ton(f, f * 1.12, 0.16, { type: 'triangle', vol: 0.18, delay: i * 0.11 })), // eine Figur winkt
   planke: () => ton(150 + Math.random() * 50, 70, 0.07, { type: 'square', vol: 0.07 }), // Räder auf Holzplanken
@@ -186,6 +193,16 @@ const LIEDER = {
     bass: [0, 0, 2, 2, 0, 5, 7, 0],
     gloeckchen: true,
   },
+};
+// Wüste: eine Tonleiter, die nach Karawane klingt
+LIEDER.wueste = {
+  melodie: [12, 13, 16, 13, 12, 10, 8, 7, 8, 10, 12, null, 13, 12, 10, 8, 7, 8, 7, 5, 4, 5, 7, null, 12, 13, 16, 17, 16, 13, 12, null],
+  bass: [0, 0, 1, 0, 5, 5, 1, 0],
+};
+// Tropen: beschwingt und hüpfend
+LIEDER.tropen = {
+  melodie: [12, null, 16, 19, null, 16, 12, null, 14, null, 17, 21, null, 17, 14, null, 16, 19, 24, null, 21, 19, 16, null, 17, 16, 14, 12, 14, null, 12, null],
+  bass: [0, 0, 5, 5, 0, 9, 5, 7],
 };
 const ACHTEL = 0.21;
 
