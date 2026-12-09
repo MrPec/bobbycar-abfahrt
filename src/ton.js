@@ -130,6 +130,17 @@ export const sfx = {
     else if (kind === 'kaktus') ton(1700, 900, 0.1, { type: 'triangle', vol: 0.16, delay: 0.04 }); // pieks
     else if (kind === 'tiki' || kind === 'kokos') ton(240, 120, 0.18, { type: 'square', vol: 0.12, delay: 0.03 }); // hohles Holz
     else if (kind === 'schneemann' || kind === 'schneeball') rausch(0.35, 160, 0.5, 0.03); // dumpfes „Pflumpf“
+    else if (['alien', 'wurm', 'aal', 'kugelfisch', 'krake', 'qualle', 'seeigel', 'geistlein'].includes(kind)) ton(1300, 1800, 0.14, { vol: 0.14, delay: 0.05 });
+    else if (kind === 'katze') {
+      // Miau!
+      ton(650, 1050, 0.12, { type: 'triangle', vol: 0.16, delay: 0.04 });
+      ton(1050, 520, 0.28, { type: 'triangle', vol: 0.16, delay: 0.16 });
+    } else if (kind === 'gespenst') ton(420, 300, 0.6, { vol: 0.16, delay: 0.04 }); // Huuuh
+    else if (['rover', 'satellit', 'rohr'].includes(kind)) {
+      // Blech scheppert
+      ton(900, 420, 0.09, { type: 'square', vol: 0.1, delay: 0.03 });
+      ton(1400, 700, 0.12, { type: 'square', vol: 0.07, delay: 0.09 });
+    } else if (kind === 'kuerbis' || kind === 'scheuche') rausch(0.3, 200, 0.45, 0.03);
   },
   platsch: (matsch) => {
     rausch(0.35, matsch ? 500 : 1400, 0.4);
@@ -157,6 +168,7 @@ export const sfx = {
     rausch(0.45, 3200, 0.35);
     ton(900, 250, 0.3, { vol: 0.1 });
   },
+  blubb: () => [300, 420, 560, 760].forEach((f, i) => ton(f, f * 1.6, 0.12, { vol: 0.14, delay: i * 0.07 })), // Blasen steigen auf
   hallo: () => [523, 784].forEach((f, i) => ton(f, f * 1.12, 0.16, { type: 'triangle', vol: 0.18, delay: i * 0.11 })), // eine Figur winkt
   planke: () => ton(150 + Math.random() * 50, 70, 0.07, { type: 'square', vol: 0.07 }), // Räder auf Holzplanken
   schild: () => [660, 880, 1320].forEach((f, i) => ton(f, 0, 0.32, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
@@ -203,6 +215,22 @@ LIEDER.wueste = {
 LIEDER.tropen = {
   melodie: [12, null, 16, 19, null, 16, 12, null, 14, null, 17, 21, null, 17, 14, null, 16, 19, 24, null, 21, 19, 16, null, 17, 16, 14, 12, 14, null, 12, null],
   bass: [0, 0, 5, 5, 0, 9, 5, 7],
+};
+// Mond: weite Sprünge, schwebend
+LIEDER.mond = {
+  melodie: [12, null, 19, null, 24, 19, 26, null, 24, null, 19, 16, 14, null, 12, null, 10, null, 17, null, 22, 17, 24, null, 22, 19, 17, 14, 12, null, null, null],
+  bass: [0, 0, 7, 7, 10, 10, 5, 7],
+  gloeckchen: true,
+};
+// Riff: Dreiklänge, die auf- und abperlen wie Luftblasen
+LIEDER.riff = {
+  melodie: [12, 16, 19, 24, 19, 16, 12, null, 9, 12, 16, 21, 16, 12, 9, null, 5, 9, 12, 17, 12, 9, 5, null, 7, 11, 14, 19, 17, 14, 11, null],
+  bass: [0, 0, 9, 9, 5, 5, 7, 7],
+};
+// Geisterwald: in Moll, ein bisschen schaurig
+LIEDER.nacht = {
+  melodie: [12, null, 15, 12, 19, null, 18, null, 12, null, 15, 12, 20, null, 19, null, 12, 15, 19, 24, 23, 19, 15, 12, 14, null, 11, null, 12, null, null, null],
+  bass: [0, 0, 8, 7, 0, 0, 5, 7],
 };
 const ACHTEL = 0.21;
 

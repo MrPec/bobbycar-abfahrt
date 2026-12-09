@@ -359,23 +359,42 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   margin: 0 0 14px;
 }
 
+/* Kacheln: vier in einer Reihe, das Bild über dem Namen */
 .karte {
   display: grid;
-  grid-template: 'bild name' 'bild rekord' / auto auto;
-  column-gap: 8px;
-  align-items: center;
-  text-align: left;
-  font-size: clamp(14px, 1.6vw, 18px);
-  padding: 6px 16px 6px 10px;
+  grid-template: 'bild' 'name' 'rekord' / 1fr;
+  justify-items: center;
+  text-align: center;
+  width: calc(25% - 8px);
+  min-width: 0;
+  font-size: clamp(10px, 1.1vw, 15px);
+  padding: 4px 2px 6px;
   border-width: 4px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: #fff;
   box-shadow: 0 5px 0 var(--kontur);
   opacity: 0.75;
+}
+
+/* Name und Rekord des gewählten Levels – nur dort, wo die Kacheln dafür zu klein sind */
+#level-name {
+  display: none;
+  font-weight: bold;
+  font-size: 13px;
+  margin: 6px 0 2px;
+}
+
+#level-name .note {
+  color: #e2a400;
+}
+
+#level-name .note i {
+  color: #cfc5ab;
+  font-style: normal;
 }
 
 .karte.gewaehlt {
@@ -385,18 +404,24 @@ h2 {
 
 .karte .bild {
   grid-area: bild;
-  font-size: 1.9em;
+  font-size: 2.1em;
+  line-height: 1.25;
 }
 
 .karte .name {
   grid-area: name;
+  white-space: nowrap;
 }
 
 .karte .rekord {
   grid-area: rekord;
-  font-size: 0.74em;
+  font-size: 0.82em;
   font-weight: normal;
   white-space: nowrap;
+}
+
+.karte .zeit {
+  margin-left: 3px;
 }
 
 .karte .note {
@@ -636,24 +661,6 @@ button.zweit {
   .knoepfe {
     gap: 8px;
   }
-  /* vier Level: zwei Reihen mit je zwei Karten */
-  #level-wahl {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    margin: 4px 0 0;
-    gap: 6px;
-  }
-  .karte {
-    font-size: 12px;
-    padding: 1px 6px 1px 4px;
-    column-gap: 5px;
-    border-width: 3px;
-    border-radius: 14px;
-    box-shadow: 0 4px 0 var(--kontur);
-  }
-  .karte .bild {
-    font-size: 1.5em;
-  }
   #bewertung {
     font-size: clamp(24px, 11vh, 40px);
     margin: 0;
@@ -705,13 +712,40 @@ button.zweit {
   }
 }
 
-/* Karten hochkant: Bild über dem Namen, damit zwei nebeneinander passen */
-@media (max-width: 520px) and (orientation: portrait) {
+/* Niedriges Fenster: die Tipps am Ende weglassen, damit der Startknopf im Bild bleibt */
+@media (max-height: 700px) {
+  .tasten .klein {
+    display: none;
+  }
+}
+
+/* Handy, quer wie hochkant: alle Level in einer Reihe, nur Bild und Sterne – der Name steht darunter */
+@media (max-height: 480px), (max-width: 520px) {
+  #level-wahl {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin: 4px 0 0;
+  }
   .karte {
-    grid-template: 'bild' 'name' 'rekord' / auto;
-    text-align: center;
-    padding: 4px 10px 6px;
-    font-size: 14px;
+    flex: 1 1 0;
+    width: auto;
+    padding: 1px 0 3px;
+    border-width: 3px;
+    border-radius: 12px;
+    box-shadow: 0 3px 0 var(--kontur);
+  }
+  .karte .bild {
+    font-size: 19px;
+  }
+  .karte .name,
+  .karte .zeit {
+    display: none;
+  }
+  .karte .rekord {
+    font-size: 8.5px;
+  }
+  #level-name {
+    display: block;
   }
 }
 

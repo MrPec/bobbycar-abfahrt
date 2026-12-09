@@ -26,6 +26,36 @@ export function toonMat(color, extra) {
 /** Material für verschmolzene Netze: die Farbe steckt in den Eckpunkten. */
 export const vertexToon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
 
+/** Für alles, was von selbst leuchtet (Fenster, Laternen, Kürbisgesichter): Farbe ohne Licht und Schatten. */
+export const glutMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+/** Seifenblase: am Rand kräftiger als in der Mitte – für den Schutzschild und die Helme. */
+export const blaseMat = (farbe) =>
+  new THREE.ShaderMaterial({
+    uniforms: { farbe: { value: new THREE.Color(farbe) }, kraft: { value: 1 } },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 farbe;
+      uniform float kraft;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float rand = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+        gl_FragColor = vec4(mix(farbe, vec3(1.0), rand * 0.6), (0.1 + 0.8 * rand) * kraft);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+
 // Kontur: dieselbe Form noch einmal, aufgeblasen und von innen gezeichnet.
 const outlineCache = new Map();
 export function outlineMat(thickness = 0.03) {

@@ -3,10 +3,13 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, brueckeBei, cx, base, height, posAt } from './bahn.js';
-import { Builder, gradientMap, vertexToon, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
+import { LEN, HALF_W, D_MIN, D_MAX, BRUECKE, BRUECKEN, brueckeBei, cx, base, height, posAt, slopeAt } from './bahn.js';
+import { Builder, gradientMap, vertexToon, glutMat, outlineMat, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, smoothstep, lerp } from './util.js';
-import { MARKEN, dekoWueste, dekoTropen } from './kulisse.js';
+import { MARKEN as MARKEN1, dekoWueste, dekoTropen } from './kulisse.js';
+import { MARKEN2, dekoMond, dekoMeer, dekoNacht } from './kulisse2.js';
+
+const MARKEN = { ...MARKEN1, ...MARKEN2 };
 
 function canvasTex(w, h, draw, repeat = false) {
   const c = document.createElement('canvas');
@@ -32,15 +35,23 @@ function grasTex(B) {
       g.fillRect(0, 0, w, h);
       g.fillStyle = B.streifen; // Streifen quer zur Fahrt – so sieht man das Tempo
       g.fillRect(0, 0, w, h / 2);
-      for (let i = 0; i < 260; i++) {
+      // Halme – oder kleine Krater (Mond) oder Rippel im Sand (Meeresgrund)
+      for (let i = 0; i < (B.muster === 'krater' ? 60 : B.muster === 'rippel' ? 90 : 260); i++) {
         const x = rng() * w;
         const y = rng() * h;
         g.strokeStyle = B.halme[rng() < 0.5 ? 0 : 1];
         g.lineWidth = 2;
         g.beginPath();
-        g.moveTo(x - 3, y);
-        g.lineTo(x, y - 6);
-        g.lineTo(x + 3, y);
+        if (B.muster === 'krater') {
+          g.arc(x, y, 2.5 + rng() * 6, 0, 6.3);
+        } else if (B.muster === 'rippel') {
+          g.moveTo(x - 11, y);
+          g.quadraticCurveTo(x, y - 5, x + 11, y);
+        } else {
+          g.moveTo(x - 3, y);
+          g.lineTo(x, y - 6);
+          g.lineTo(x + 3, y);
+        }
         g.stroke();
       }
     },
@@ -262,6 +273,9 @@ function dekoGeos(art) {
   if (art === 'winter') return dekoGeosWinter();
   if (art === 'wueste') return dekoWueste();
   if (art === 'tropen') return dekoTropen();
+  if (art === 'mond') return dekoMond();
+  if (art === 'meer') return dekoMeer();
+  if (art === 'nacht') return dekoNacht();
   return {
     laub: new Builder()
       .add(zylinder(0.2, 0.32, 3.2, 8), 0x9b6b43, { p: [0, 0.8, 0] })
@@ -318,7 +332,8 @@ function buildDeko(scene, T) {
   const geos = dekoGeos(T.deko);
   const GRUEN = T.baumTon;
   const BLUMEN = T.blumenTon;
-  const pilze = T.deko === 'winter' ? 0 : 0.06;
+  const pilze = T.pilze ?? (T.deko === 'winter' ? 0 : 0.06);
+  const hell = geos.hell || []; // diese Sorten leuchten von selbst
   const nBuckets = Math.ceil((D_MAX - D_MIN) / BUCKET);
   const lists = Array.from({ length: nBuckets }, () => ({ laub: [], tanne: [], busch: [], blume: [], pilz: [], stein: [] }));
   const trees = new Map(); // Kollisionskreise der Stämme, nach Strecke sortiert
@@ -382,7 +397,7 @@ function buildDeko(scene, T) {
       const items = list[type];
       if (!items.length) continue;
       const stil = DEKO_STIL[type];
-      const mesh = new THREE.InstancedMesh(geos[type], vertexToon, items.length);
+      const mesh = new THREE.InstancedMesh(geos[type], hell.includes(type) ? glutMat : vertexToon, items.length);
       items.forEach((it, i) => {
         q.setFromEuler(e.set(0, it.rot, 0));
         m.compose(p.set(it.x, it.y, it.z), q, s.setScalar(it.s));
@@ -417,21 +432,29 @@ function buildMarken(T, deko) {
   const drehend = [];
   for (const m of markenOrte(T)) {
     const M = MARKEN[m.art];
-    // so tief setzen, dass am Hang keine Ecke in der Luft hängt
-    let y = height(m.x, m.z);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, height(m.x + dx * m.platz * 0.7, m.z + dz * m.platz * 0.7));
     const g = new THREE.Group();
-    g.position.set(m.x, y - 0.25, m.z);
+    let y = height(m.x, m.z);
+    if (M.liegt) {
+      // flache Bauten (Krater, Landeplatz) schmiegen sich an den Hang
+      g.rotation.order = 'XYZ';
+      g.rotation.x = -Math.atan(slopeAt(m.d));
+      y += 0.25;
+    } else {
+      // so tief setzen, dass am Hang keine Ecke in der Luft hängt
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, height(m.x + dx * m.platz * 0.7, m.z + dz * m.platz * 0.7));
+    }
+    g.position.set(m.x, y - 0.25 + (M.hebt || 0) * m.gross, m.z);
     g.rotation.y = (m.seite * Math.PI) / 2 + m.dreh; // die Vorderseite schaut zum Weg
     g.scale.setScalar(m.gross);
     const mesh = M.bau(new Builder()).mesh({ outline: M.kontur });
     mesh.receiveShadow = true;
     g.add(mesh);
+    if (M.licht) g.add(new THREE.Mesh(M.licht(new Builder()).geometry(), glutMat)); // Fenster, Lampen: leuchten von selbst
     if (M.dreht) {
       const teil = M.dreht.bau(new Builder()).mesh({ outline: M.kontur });
       teil.position.set(...M.dreht.p);
       g.add(teil);
-      drehend.push(teil);
+      drehend.push({ teil, bewege: M.dreht.bewege });
     }
     const eimer = deko.buckets[Math.min(deko.buckets.length - 1, Math.max(0, Math.floor((m.d - D_MIN) / BUCKET)))];
     eimer.add(g);
@@ -569,7 +592,7 @@ function buildWasser(b, W) {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(210, BRUECKE.lang).rotateX(-Math.PI / 2),
     // Lava leuchtet von selbst, Wasser und Eis nehmen Licht und Schatten an
-    W.lava ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshToonMaterial({ map: tex, gradientMap }),
+    W.lava || W.leuchtet ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshToonMaterial({ map: tex, gradientMap }),
   );
   mesh.position.set(cx(b.mitte), b.wasser, -b.mitte);
   mesh.receiveShadow = true;
@@ -691,6 +714,34 @@ function buildBackdrop(T) {
     flach.deleteAttribute('normal');
     return flach;
   };
+  /** Sterne: Punkte weit draußen über dem ganzen Himmel. */
+  const sternenhimmel = (n, groesse, saat) => {
+    const zufall = mulberry32(saat);
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const y = -0.08 + zufall() * 1.05;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const a = zufall() * Math.PI * 2;
+      pos.set([Math.cos(a) * r * 2300, Math.min(1, y) * 2300, Math.sin(a) * r * 2300], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: groesse * Math.min(devicePixelRatio, 2), sizeAttenuation: false, fog: false }));
+  };
+  /** Planet: Kugel, deren Farbe „farbeAt“ je Stelle bestimmt; die der Sonne abgewandte Seite liegt im Schatten. */
+  const planet = (r, zurSonne, farbeAt) => {
+    const geo = new THREE.SphereGeometry(r, 48, 32);
+    const pos = geo.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    const v = new THREE.Vector3();
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k).normalize();
+      c.set(farbeAt(v)).multiplyScalar(0.3 + 0.8 * Math.max(0, v.dot(zurSonne)));
+      col.set([c.r, c.g, c.b], k * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return new THREE.Mesh(geo, bunt);
+  };
   const rauch = [];
   if (T.kulisse === 'pyramiden') {
     // drei riesige Pyramiden am Horizont
@@ -731,9 +782,95 @@ function buildBackdrop(T) {
       }
     };
     g.userData.update(0);
+  } else if (T.kulisse === 'weltall') {
+    // Sterne, die Erde und ein Ringplanet
+    g.add(sternenhimmel(520, 2.2, 31), sternenhimmel(70, 4.2, 32));
+    const zurSonne = new THREE.Vector3(-0.6, 0.5, 0.3).normalize();
+    const erde = planet(170, zurSonne, (v) => {
+      if (Math.abs(v.y) > 0.88) return 0xffffff; // Polkappen
+      const land = Math.sin(v.x * 4.1 + 1) + Math.sin(v.y * 5.3 + v.x * 2) + Math.sin(v.z * 4.7 + v.y * 3 + 2);
+      return land > 0.75 ? 0x58b84a : 0x2f7fe0;
+    });
+    erde.position.set(560, 235, -1300);
+    const wolken = [];
+    const zufall = mulberry32(8);
+    for (let i = 0; i < 9; i++) {
+      const v = new THREE.Vector3(zufall() - 0.5, (zufall() - 0.5) * 0.8, zufall() + 0.2).normalize().multiplyScalar(172);
+      wolken.push(knubbel(1, 1).scale(26 + zufall() * 22, 5, 12 + zufall() * 8).lookAt(v).translate(v.x, v.y, v.z));
+    }
+    erde.add(new THREE.Mesh(mergeGeometries(wolken), weiss));
+    const dunst = new THREE.Mesh(
+      new THREE.CircleGeometry(196, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7fc4ff, fog: false, transparent: true, opacity: 0.22, depthWrite: false }),
+    );
+    dunst.position.copy(erde.position).multiplyScalar(1.02);
+    dunst.lookAt(0, 0, 0);
+    const ringplanet = planet(60, zurSonne, (v) => (Math.sin(v.y * 9) > 0.2 ? 0xf0b878 : 0xe09a5a));
+    ringplanet.position.set(-900, 260, -1000);
+    const ringe = new THREE.Mesh(
+      new THREE.RingGeometry(78, 118, 48),
+      new THREE.MeshBasicMaterial({ color: 0xf5d9a8, fog: false, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
+    );
+    ringe.rotation.set(-1.25, 0.3, 0);
+    ringplanet.add(ringe);
+    g.add(dunst, erde, ringplanet);
+  } else if (T.kulisse === 'nacht') {
+    g.add(sternenhimmel(420, 2.2, 41), sternenhimmel(50, 4, 42));
+  } else if (T.kulisse === 'meer') {
+    // Lichtstrahlen von der Wasseroberfläche …
+    const strahlTex = canvasTex(64, 256, (k, w, h) => {
+      const laengs = k.createLinearGradient(0, 0, 0, h);
+      laengs.addColorStop(0, 'rgba(255,255,255,1)');
+      laengs.addColorStop(1, 'rgba(255,255,255,0)');
+      k.fillStyle = laengs;
+      k.fillRect(0, 0, w, h);
+      const quer = k.createLinearGradient(0, 0, w, 0);
+      quer.addColorStop(0, 'rgba(255,255,255,0)');
+      quer.addColorStop(0.5, 'rgba(255,255,255,1)');
+      quer.addColorStop(1, 'rgba(255,255,255,0)');
+      k.globalCompositeOperation = 'destination-in';
+      k.fillStyle = quer;
+      k.fillRect(0, 0, w, h);
+    });
+    const strahlMat = new THREE.MeshBasicMaterial({
+      map: strahlTex, color: 0xcff6ff, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    for (let i = 0; i < 8; i++) {
+      const ang = lerp(-1.4, 1.4, i / 7) + (rng() - 0.5) * 0.2;
+      const dist = 240 + rng() * 380;
+      const strahl = new THREE.Mesh(new THREE.PlaneGeometry(50 + rng() * 70, 640), strahlMat);
+      strahl.position.set(Math.sin(ang) * dist, 210, -Math.cos(ang) * dist);
+      strahl.rotation.set(0, -ang, 0.22 + rng() * 0.25);
+      g.add(strahl);
+    }
+    // … und in der Ferne zieht ein Wal vorbei
+    const blau = 0x1667a0;
+    const wal = new THREE.Mesh(
+      new Builder()
+        .add(kugel(1, 18, 12), blau, { s: [16, 15, 46] })
+        .add(kugel(1, 14, 10), 0x3a94c8, { p: [0, -5, -6], s: [13, 10.5, 37] }) // heller Bauch
+        .add(kugel(1, 10, 8), blau, { p: [0, 2, 52], s: [5, 4.5, 16] })
+        .add(kugel(1, 10, 6), blau, { p: [9, 3, 68], s: [11, 1.6, 6], r: [0, -0.4, 0] }) // Fluke
+        .add(kugel(1, 10, 6), blau, { p: [-9, 3, 68], s: [11, 1.6, 6], r: [0, 0.4, 0] })
+        .add(kugel(1, 10, 6), blau, { p: [17, -8, -12], s: [10, 1.5, 5], r: [0, 0.5, -0.5] }) // Flossen
+        .add(kugel(1, 10, 6), blau, { p: [-17, -8, -12], s: [10, 1.5, 5], r: [0, -0.5, 0.5] })
+        .add(kugel(1.6, 8, 6), 0x0d3f66, { p: [13.2, 1, -26] }) // Auge
+        .geometry(),
+      bunt,
+    );
+    g.add(wal);
+    let schwimmt = 0;
+    g.userData.update = (dt) => {
+      schwimmt += dt;
+      const a = -0.85 + schwimmt * 0.018;
+      wal.position.set(Math.sin(a) * 470, 95 + Math.sin(schwimmt * 0.3) * 8, -Math.cos(a) * 470);
+      wal.rotation.set(Math.sin(schwimmt * 0.6) * 0.06, -Math.PI / 2 - a, 0);
+    };
+    g.userData.update(0);
   }
 
   const puffs = [];
+  if (T.wolken !== false)
   for (let i = 0; i < 12; i++) {
     const n = 3 + Math.floor(rng() * 3);
     const ang = lerp(-2.2, 2.2, rng());
@@ -749,18 +886,29 @@ function buildBackdrop(T) {
       );
     }
   }
-  g.add(new THREE.Mesh(mergeGeometries(puffs), weiss));
+  if (puffs.length) g.add(new THREE.Mesh(mergeGeometries(puffs), T.wolken ? new THREE.MeshBasicMaterial({ color: T.wolken, fog: false }) : weiss));
 
-  const sonne = new THREE.Mesh(new THREE.CircleGeometry(55, 32), new THREE.MeshBasicMaterial({ color: 0xfff2a8, fog: false }));
-  sonne.position.set(-420, 520, -1100);
-  sonne.lookAt(0, 0, 0);
-  const hof = new THREE.Mesh(
-    new THREE.CircleGeometry(90, 32),
-    new THREE.MeshBasicMaterial({ color: 0xfff6c9, fog: false, transparent: true, opacity: 0.35, depthWrite: false }),
-  );
-  hof.position.copy(sonne.position).multiplyScalar(1.01);
-  hof.lookAt(0, 0, 0);
-  g.add(hof, sonne);
+  // Sonne – oder der Mond, oder (unter Wasser) gar nichts
+  if (T.gestirn !== false) {
+    const G = T.gestirn || {};
+    const gross = G.gross ?? 1;
+    const sonne = new THREE.Mesh(new THREE.CircleGeometry(55 * gross, 32), new THREE.MeshBasicMaterial({ color: G.farbe ?? 0xfff2a8, fog: false }));
+    sonne.position.set(...(G.ort ?? [-420, 520, -1100]));
+    sonne.lookAt(0, 0, 0);
+    const hof = new THREE.Mesh(
+      new THREE.CircleGeometry(90 * gross, 32),
+      new THREE.MeshBasicMaterial({ color: G.hof ?? 0xfff6c9, fog: false, transparent: true, opacity: 0.35, depthWrite: false }),
+    );
+    hof.position.copy(sonne.position).multiplyScalar(1.01);
+    hof.lookAt(0, 0, 0);
+    // Mondkrater
+    for (const [x, y, r] of G.flecken || []) {
+      const fleck = new THREE.Mesh(new THREE.CircleGeometry(r * gross, 20), new THREE.MeshBasicMaterial({ color: G.fleckFarbe ?? 0xe3dab8, fog: false }));
+      fleck.position.set(x * gross, y * gross, 2);
+      sonne.add(fleck);
+    }
+    g.add(hof, sonne);
+  }
 
   for (const o of g.children) o.frustumCulled = false;
   return g;
@@ -851,7 +999,10 @@ export function buildWorld(szene, T) {
     backdrop.position.set(x, y, z);
     backdrop.userData.update?.(dt);
     zeit += dt;
-    for (const teil of drehend) teil.rotation.z = zeit * 0.9; // Windmühlenflügel
+    for (const { teil, bewege } of drehend) {
+      if (bewege) bewege(teil, zeit); // Untertasse, U-Boot, Fischschwarm …
+      else teil.rotation.z = zeit * 0.9; // Windmühlenflügel
+    }
     flocken.userData.update(dt, x, y + 7, z - 14);
     for (const w of wasser) w.material.map.offset.x += w.userData.fliesst * dt; // der Bach fließt
   }

@@ -5,7 +5,7 @@
 // (Hand ans Lenkrad, Fuß auf den Boden …). So kann dieselbe Figur stehen, winken und fahren.
 
 import * as THREE from 'three';
-import { Builder, kugel, zylinder, kegel } from './toon.js';
+import { Builder, blaseMat, gradientMap, kugel, zylinder, kegel } from './toon.js';
 import { clamp, damp, lerp } from './util.js';
 
 const GROESSE = 1.28;
@@ -321,7 +321,21 @@ function kopfBau(def) {
   muetze.visible = false;
   kopf.add(muetze);
 
-  return { kopf, lider, muetze, haarOben };
+  // Helm für Mond und Meer: eine Glaskugel um den Kopf, unten ein Kragen
+  const helm = new THREE.Group();
+  const weit = Math.max(...K.r) * 1.72;
+  const glas = new THREE.Mesh(new THREE.SphereGeometry(weit, 24, 16), blaseMat(0xd9f4ff));
+  glas.renderOrder = 2;
+  const kragen = new THREE.Mesh(new THREE.TorusGeometry(weit * 0.62, 0.035, 8, 22), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap }));
+  kragen.rotation.x = Math.PI / 2;
+  kragen.position.y = -weit * 0.78;
+  helm.add(glas, kragen);
+  helm.position.y = 0.03;
+  helm.visible = false;
+  helm.userData.kragen = kragen;
+  kopf.add(helm);
+
+  return { kopf, lider, muetze, haarOben, helm };
 }
 
 // ---------- Die ganze Figur ----------
@@ -453,7 +467,7 @@ export function buildFigur(def) {
     rumpf.add(schal);
   }
 
-  const { kopf, lider, muetze, haarOben } = kopfBau(def);
+  const { kopf, lider, muetze, haarOben, helm } = kopfBau(def);
   kopf.position.set(0, KOPF_Y, -0.01);
   rumpf.add(kopf);
 
@@ -659,6 +673,11 @@ export function buildFigur(def) {
       muetze.visible = an;
       if (schal) schal.visible = an;
       if (haarOben) haarOben.visible = !an;
+    },
+    /** Glashelm an (mit der Farbe des Kragens) oder aus. */
+    helm(farbe) {
+      helm.visible = !!farbe;
+      if (farbe) helm.userData.kragen.material.color.set(farbe);
     },
     /** Wo die Figur im Stehen steht (neben dem Auto) und wie groß sie ist – in Metern der Welt. */
     stand: { x: STAND[0] * GROESSE, z: STAND[2] * GROESSE, hoch: (HUEFTE + KOPF_Y + def.kopf.r[1] * 1.12) * GROESSE },

@@ -2,8 +2,9 @@
 
 import * as THREE from 'three';
 import { LEN, HALF_W, BRUECKEN, base, frame, posAt, slopeAt, dcx } from './bahn.js';
-import { Builder, outlined, vertexToon, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
+import { Builder, outlined, vertexToon, glutMat, toonMat, gradientMap, kugel, knubbel, zylinder, kegel } from './toon.js';
 import { mulberry32, lerp } from './util.js';
+import { MODELLE2, ART2, GLUT } from './modelle2.js';
 
 export const RAMPE = { w: 4.2, l: 3.6, h: 1.0 };
 
@@ -301,11 +302,15 @@ const MODELLE = {
     }
     return b;
   },
+
+  // Mond, Korallenriff und Geisterwald stehen in modelle2.js
+  ...MODELLE2,
 };
 
 // „typ“ bestimmt, wie etwas aufgestellt wird und sich verhält – so kann jedes Level eigene Figuren haben.
 // „gut“ heißt: kein Hindernis, da will man hin.
 const ART = {
+  ...ART2,
   stein: { typ: 'brocken', r: 0.8, h: 0.85, halfW: 0.85, sink: 0.05, outline: 0.035 },
   schneeball: { typ: 'brocken', r: 0.8, h: 0.95, halfW: 0.85, sink: 0.05, outline: 0.035 },
   stamm: { typ: 'quer', r: 0.45, h: 0.62, halfW: 2.05, kippen: true, outline: 0.035 },
@@ -343,8 +348,16 @@ const ART = {
  * Flache Lachen: Man kann drüberspringen. Jede wird als Comic-Klecks auf eine Textur gemalt:
  * unregelmäßiger Umriss, dunkler Rand, Glanz und ein paar Spritzer drumherum.
  */
-// wirkung: wasser = bremst ein wenig · rutsch = das Auto schlingert · matsch = bremst kräftig · heiss = man hüpft hoch
+// wirkung: wasser = bremst ein wenig · rutsch = das Auto schlingert · matsch = bremst kräftig ·
+// heiss = man hüpft hoch und wird langsamer · hoch = es trägt einen in die Luft, ohne zu bremsen
 export const LACHEN = {
+  krater: { grund: '#9da1b0', rand: '#4a4e5e', innen: '#7c8093', wirkung: 'matsch', ruf: 'Rumms – ein Krater!', spritzer: [0xa9adba, 0xd5dae4, 0x6f7386] },
+  schleim: { grund: '#7fe04a', rand: '#2f7a1f', innen: '#a8f06a', wirkung: 'rutsch', doppelt: true, ruf: 'Igitt – Alienschleim!', spritzer: [0x7fe04a, 0xc9ff8a, 0x2f9a2f], leuchtet: true },
+  algen: { grund: '#3fa85a', rand: '#1f6a3a', innen: '#58c06c', wirkung: 'matsch', ruf: 'Seegras – das bremst!', spritzer: [0x3fa85a, 0x7fd68a, 0x1f6a3a] },
+  tinte: { grund: '#3a2a5a', rand: '#1a1030', innen: '#4f3a78', wirkung: 'rutsch', doppelt: true, ruf: 'Huiii – Tintenfleck!', spritzer: [0x3a2a5a, 0x6a4fa0, 0x1a1030] },
+  blubber: { grund: '#bfefff', rand: '#3f9fd0', innen: '#e6fbff', wirkung: 'hoch', ruf: 'Blubb – hoch hinaus!', spritzer: [0xffffff, 0xdff8ff, 0x9fe0ff], gross: 0.9 },
+  laub: { grund: '#d9772e', rand: '#7a3a16', innen: '#e8a52e', wirkung: 'rutsch', doppelt: true, ruf: 'Nasses Laub – rutschig!', spritzer: [0xd9772e, 0xe8a52e, 0xb5392e] },
+  netz: { grund: '#f2f4fb', rand: '#6f7796', innen: '#ffffff', wirkung: 'matsch', ruf: 'Spinnennetz – das klebt!', spritzer: [0xffffff, 0xdfe6f5, 0xb9c0d6] },
   pfuetze: { grund: '#6cc4f7', rand: '#2f7fc4', innen: '#9addff', wirkung: 'wasser', doppelt: true, ruf: 'Platsch!', spritzer: [0x79cdfc, 0xc4ecff, 0xffffff] },
   oel: { grund: '#25252e', rand: '#0e0e13', innen: '#34343f', wirkung: 'rutsch', doppelt: true, ruf: 'Huiii – rutschig!', spritzer: [0x2b2b33, 0x9a6bff, 0x3fd6c8] },
   matsch: { grund: '#7d5030', rand: '#4a2c16', innen: '#69401f', wirkung: 'matsch', ruf: 'Matsch!', spritzer: [0x7a4e2e, 0x9b6b43, 0x5e3b22] },
@@ -434,6 +447,77 @@ function lachenTex(kind, variante) {
     punkt(M, M, 20, '#7a5a12');
     return fertig();
   }
+  if (kind === 'laub') {
+    // ein Haufen nasser Herbstblätter
+    const farben = ['#d9772e', '#e8a52e', '#b5392e', '#c98a2e', '#8a4a1e'];
+    for (let i = 0; i < 46; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = Math.sqrt(rng()) * 190;
+      g.save();
+      g.translate(M + Math.cos(a) * d, M + Math.sin(a) * d * 0.9);
+      g.rotate(rng() * Math.PI);
+      g.beginPath();
+      g.moveTo(-34, 0);
+      g.quadraticCurveTo(0, -26, 34, 0);
+      g.quadraticCurveTo(0, 26, -34, 0);
+      g.closePath();
+      g.fillStyle = farben[i % farben.length];
+      g.fill();
+      g.lineWidth = 7;
+      g.strokeStyle = F.rand;
+      g.stroke();
+      g.beginPath(); // Blattrippe
+      g.moveTo(-26, 0);
+      g.lineTo(26, 0);
+      g.lineWidth = 4;
+      g.stroke();
+      g.restore();
+    }
+    return fertig();
+  }
+  if (kind === 'netz') {
+    // Spinnennetz: Speichen und durchhängende Ringe, mittendrin die Spinne
+    g.globalAlpha = 0.3;
+    punkt(M, M, 216, '#ffffff');
+    g.globalAlpha = 1;
+    const n = 10;
+    const ecke = (i, r) => [M + Math.cos((i / n) * Math.PI * 2 + 0.2) * r, M + Math.sin((i / n) * Math.PI * 2 + 0.2) * r];
+    for (const [breit, farbe] of [[14, F.rand], [6, '#ffffff']]) {
+      g.lineWidth = breit;
+      g.strokeStyle = farbe;
+      for (let i = 0; i < n; i++) {
+        g.beginPath();
+        g.moveTo(M, M);
+        g.lineTo(...ecke(i, 228));
+        g.stroke();
+      }
+      for (const r of [58, 108, 158, 208]) {
+        g.beginPath();
+        g.moveTo(...ecke(0, r));
+        for (let i = 1; i <= n; i++) {
+          const [x0, y0] = ecke(i - 1, r);
+          const [x1, y1] = ecke(i, r);
+          g.quadraticCurveTo(M + ((x0 + x1) / 2 - M) * 0.84, M + ((y0 + y1) / 2 - M) * 0.84, x1, y1);
+        }
+        g.stroke();
+      }
+    }
+    const [sx, sy] = [M + 46, M - 34];
+    g.lineWidth = 6;
+    g.strokeStyle = '#2b2b33';
+    for (const s of [1, -1])
+      for (const k of [-1, 0, 1]) {
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.quadraticCurveTo(sx + s * 30, sy - 24 + k * 14, sx + s * 44, sy + k * 22);
+        g.stroke();
+      }
+    punkt(sx, sy, 22, '#2b2b33');
+    punkt(sx, sy - 26, 13, '#2b2b33');
+    punkt(sx - 5, sy - 30, 3.5, '#ffffff');
+    punkt(sx + 5, sy - 30, 3.5, '#ffffff');
+    return fertig();
+  }
 
   // Spritzer außen herum
   for (let i = 0; i < 6; i++) {
@@ -513,6 +597,60 @@ function lachenTex(kind, variante) {
       const a = rng() * Math.PI * 2;
       const d = 40 + rng() * 100;
       punkt(M + Math.cos(a) * d, M + Math.sin(a) * d, 8 + rng() * 10, '#ffd23a', '#c2481a', 5);
+    }
+  } else if (kind === 'krater') {
+    // Mulde: dunkler Grund, heller Rand auf der Sonnenseite
+    klecks(0.56, 8, 8);
+    g.fillStyle = '#565a6c';
+    g.fill();
+    bogen(M, M, 150, Math.PI * 0.15, Math.PI * 0.75, '#d5dae4', 12);
+    bogen(M + 6, M + 6, 92, Math.PI * 1.1, Math.PI * 1.7, '#3f4354', 12);
+    for (const [x, y, r] of [[-120, -60, 16], [110, 80, 12], [90, -110, 10]]) punkt(M + x, M + y, r, '#6f7386', F.rand, 5);
+  } else if (kind === 'schleim') {
+    klecks(0.45, -20, -18);
+    g.fillStyle = '#d2ff9a';
+    g.fill();
+    bogen(M - 10, M, 125, Math.PI * 1.08, Math.PI * 1.42, '#ffffff', 13);
+    bogen(M - 10, M, 125, Math.PI * 1.5, Math.PI * 1.56, '#ffffff', 13);
+    for (let i = 0; i < 6; i++) {
+      // Blasen
+      const a = rng() * Math.PI * 2;
+      const d = 30 + rng() * 100;
+      const r = 8 + rng() * 10;
+      punkt(M + Math.cos(a) * d, M + Math.sin(a) * d, r, '#c9ff8a', F.rand, 5);
+      punkt(M + Math.cos(a) * d - r * 0.3, M + Math.sin(a) * d - r * 0.3, r * 0.25, '#ffffff');
+    }
+  } else if (kind === 'algen') {
+    // Seegras: lange Halme, die sich über den Fleck schlängeln
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + rng();
+      g.beginPath();
+      g.moveTo(M + Math.cos(a) * 36, M + Math.sin(a) * 36);
+      g.quadraticCurveTo(M + Math.cos(a + 0.9) * 120, M + Math.sin(a + 0.9) * 120, M + Math.cos(a + 0.4) * 172, M + Math.sin(a + 0.4) * 172);
+      g.lineWidth = 21;
+      g.strokeStyle = F.rand;
+      g.stroke();
+      g.lineWidth = 11;
+      g.strokeStyle = i % 2 ? '#8fe09a' : '#2f8a4a';
+      g.stroke();
+    }
+  } else if (kind === 'tinte') {
+    // Tintenwolke: dunkle Mitte, Schlieren drumherum
+    klecks(0.5, 20, 15);
+    g.fillStyle = '#241640';
+    g.fill();
+    for (let i = 0; i < 4; i++) bogen(M, M, 150 - i * 30, Math.PI * (0.3 + i * 0.5), Math.PI * (1.2 + i * 0.5), i % 2 ? '#7a5fc0' : '#5a4496', 11);
+    bogen(M - 10, M, 140, Math.PI * 1.1, Math.PI * 1.36, '#b9a8ee', 10);
+    punkt(M - 100, M - 108, 6, '#ffffff');
+  } else if (kind === 'blubber') {
+    // Blasen steigen aus dem Sand
+    for (let i = 0; i < 14; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = rng() * 140;
+      const r = 14 + rng() * 26;
+      const [x, y] = [M + Math.cos(a) * d, M + Math.sin(a) * d];
+      punkt(x, y, r, '#ffffff', F.rand, 6);
+      bogen(x, y, r * 0.58, Math.PI * 1.1, Math.PI * 1.5, '#9fe0ff', 5);
     }
   } else {
     bogen(M + 10, M + 10, 105, Math.PI * 0.1, Math.PI * 0.55, '#8f5f3a', 12); // Rührspuren
@@ -615,10 +753,29 @@ function modell(kind) {
           .geometry();
       g.add(outlined(geoCache.klumpen, vertexToon, { outline: 0.025 }));
     }
+    if (kind === 'blubber') {
+      // ein paar Blasen sind schon unterwegs nach oben
+      if (!geoCache.blasen)
+        geoCache.blasen = new Builder()
+          .add(kugel(0.2, 10, 8), 0xe6fbff, { p: [0.3, 0.3, 0.1] })
+          .add(kugel(0.14, 10, 8), 0xffffff, { p: [-0.35, 0.55, -0.2] })
+          .add(kugel(0.11, 8, 6), 0xe6fbff, { p: [0.05, 0.85, -0.35] })
+          .add(kugel(0.16, 10, 8), 0xffffff, { p: [-0.1, 0.22, 0.4] })
+          .add(kugel(0.08, 8, 6), 0xffffff, { p: [0.25, 1.15, 0.05] })
+          .geometry();
+      g.add(outlined(geoCache.blasen, vertexToon, { outline: 0.02, shadow: false }));
+    }
     return g;
   }
   if (!geoCache[kind]) geoCache[kind] = MODELLE[kind](new Builder()).geometry();
-  return outlined(geoCache[kind], vertexToon, { outline: ART[kind].outline });
+  const mesh = outlined(geoCache[kind], vertexToon, { outline: ART[kind].outline });
+  if (GLUT[kind]) {
+    // was von selbst leuchtet, bekommt kein Licht und keinen Schatten ab
+    const key = kind + '#glut';
+    if (!geoCache[key]) geoCache[key] = GLUT[kind](new Builder()).geometry();
+    mesh.add(new THREE.Mesh(geoCache[key], glutMat));
+  }
+  return mesh;
 }
 
 // ---------- Stern ----------
@@ -706,15 +863,26 @@ export function buildObstacles(scene, level) {
   // Schanzen kommen zuerst und fest, jeweils an der geradesten Stelle ihres Abschnitts.
   // Davor und dahinter bleibt der Weg frei. Dahinter weit: Bei vollem Tempo landet man erst gut 40 m
   // hinter der Schanze, sammelt dort noch Sterne ein und braucht danach Zeit für das nächste Hindernis.
+  // Bei weniger Schwerkraft (Mond) fliegt man höher und weiter: Der Sternenbogen folgt der Flugbahn,
+  // und die freie Zone dahinter wird um das länger, was der Flug weiter reicht.
+  const leicht = level.schwerkraft ?? 1;
+  const weiter = 40 * (1 / leicht - 1);
   const FREI_VOR = 18;
-  const FREI_NACH = 78;
+  const FREI_NACH = 78 + weiter;
+  const bogen =
+    leicht === 1
+      ? [2.1, 3.0, 3.2, 2.6, 1.6]
+      : [0, 1, 2, 3, 4].map((i) => {
+          const zeitpunkt = (4.2 + (i * 4.5) / leicht) / 23; // Sekunden nach dem Absprung bei mittlerem Tempo
+          return 1.5 + 9.9 * zeitpunkt - 10.5 * leicht * zeitpunkt * zeitpunkt;
+        });
   const schanzen = level.schanzen.map((anteil) => {
     const krumm = (t) => Math.abs(dcx(t)) + Math.abs(dcx(t + 10)) + Math.abs(dcx(t + 20));
     let best = anteil * LEN - 40;
     for (let t = best; t <= anteil * LEN + 40; t += 1) if (krumm(t) < krumm(best)) best = t;
     add('rampe', best, 0);
-    starArc(best + 6, 0, [2.1, 3.0, 3.2, 2.6, 1.6], 4.5);
-    starLine(best + 36, 0, 4, 4); // Sterne in der Landezone
+    starArc(best + 6, 0, bogen, 4.5 / leicht);
+    starLine(best + 36 + weiter, 0, 4, 4); // Sterne in der Landezone
     return best;
   });
   // Auch auf Brücken und kurz davor und dahinter liegt nichts im Weg – dort gibt es nur Sterne.
@@ -777,10 +945,13 @@ export function buildObstacles(scene, level) {
     let extra = 0;
     const lat = rand(-1, 1) * (HALF_W - 1.0);
     switch (typ) {
-      case 'brocken':
-        add(kind, d, lat, rand(0, 6));
-        if (rng() < 0.2 + fortschritt * 0.2) dazu(kind, d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), rand(0, 6));
+      case 'brocken': {
+        // Kürbis und Seeigel haben ein Gesicht – das schaut dem Fahrer entgegen
+        const dreh = () => (ART[kind].schautHer ? Math.PI + rand(-0.5, 0.5) : rand(0, 6));
+        add(kind, d, lat, dreh());
+        if (rng() < 0.2 + fortschritt * 0.2) dazu(kind, d + rand(4, 7), lat + (lat > 0 ? -1 : 1) * rand(3.2, 3.8), dreh());
         break;
+      }
       case 'quer': {
         const s = seite();
         add(kind, d, s * 2.1, rand(-0.12, 0.12));
@@ -887,7 +1058,7 @@ export function buildObstacles(scene, level) {
         const p = posAt(o.d, o.lat);
         o.x = p.x;
         o.z = p.z;
-        o.mesh.position.set(p.x, base(-p.z) + Math.abs(Math.sin(t * 9 + o.phase)) * 0.04, p.z);
+        o.mesh.position.set(p.x, base(-p.z) + (ART[o.kind].schwebt || 0) + Math.abs(Math.sin(t * 9 + o.phase)) * 0.04, p.z);
         // Die Krabbe läuft seitwärts und schaut dabei dem Fahrer entgegen
         o.mesh.rotation.y = p.yaw + (ART[o.kind].seitwaerts ? Math.PI : Math.cos(w) > 0 ? -Math.PI / 2 : Math.PI / 2);
         if (ART[o.kind].watschelt) o.mesh.rotation.z = Math.sin(t * 9 + o.phase) * 0.16;
@@ -895,6 +1066,10 @@ export function buildObstacles(scene, level) {
         o.circles[0].z = p.z;
       } else if (o.typ === 'huegel') {
         o.mesh.scale.y = 1 + Math.sin(t * 3 + o.phase) * 0.06;
+      } else if (ART[o.kind].wippt) {
+        // Quallen und Gespenster schweben auf und ab
+        o.mesh.position.y = o.home.pos.y + ART[o.kind].wippt * (1.2 + Math.sin(t * 2.2 + o.phase));
+        o.mesh.rotation.z = Math.sin(t * 1.7 + o.phase) * 0.07;
       } else if (o.kind === 'schaf') {
         o.mesh.position.y = o.home.pos.y + Math.max(0, Math.sin(t * 2 + o.phase) - 0.9) * 0.6;
       }

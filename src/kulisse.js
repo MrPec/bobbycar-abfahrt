@@ -8,14 +8,14 @@ const Q = (x, y, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x
 const kasten = (b, h, t) => new THREE.BoxGeometry(b, h, t);
 
 /** Kantige Form: jede Fläche bekommt ihre eigene Helligkeit (für Pyramiden und Dächer). */
-function flach(geo) {
+export function flach(geo) {
   const g = geo.toNonIndexed();
   g.computeVertexNormals();
   return g;
 }
 
 /** Dach: ein liegendes Dreiecksprisma mit dem First entlang Z. */
-const dach = (halbBreit, hoch, lang) => flach(zylinder(halbBreit / 0.866, halbBreit / 0.866, lang, 3)).rotateX(-Math.PI / 2).scale(1, hoch / (halbBreit / 0.866) / 1.5, 1);
+export const dach = (halbBreit, hoch, lang) => flach(zylinder(halbBreit / 0.866, halbBreit / 0.866, lang, 3)).rotateX(-Math.PI / 2).scale(1, hoch / (halbBreit / 0.866) / 1.5, 1);
 
 /** Palme: gebogener Stamm aus Ringen, oben ein Schopf aus Wedeln. */
 function palme(b, { hoch = 4.4, stamm = [0xb07a48, 0x9c693c], gruen = [0x3fae4a, 0x55c460], nuss = 0x7a4a2a, wedel = 7 } = {}) {

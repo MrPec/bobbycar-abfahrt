@@ -10,6 +10,7 @@ import { Partikel } from './partikel.js';
 import { input, initInput, neigungStarten, TOUCH } from './eingabe.js';
 import * as ton from './ton.js';
 import { clamp, damp, smoothstep } from './util.js';
+import { blaseMat } from './toon.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,6 +76,9 @@ Object.assign(sonne.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75,
 sonne.shadow.bias = -0.0006;
 sonne.shadow.normalBias = 0.05;
 scene.add(sonne, sonne.target);
+// Laterne am Auto: brennt nur im Geisterwald
+const lampe = new THREE.PointLight(0xffd9a0, 0, 20, 1.4);
+scene.add(lampe);
 
 // Alle vier stehen am Start neben ihren Autos; gefahren wird mit der gewählten Figur.
 const figuren = FIGUREN.map((def) => buildFigur(def));
@@ -106,31 +110,6 @@ scene.add(schatten);
 // Schutzschild: Seifenblasen um Benni, am Rand kräftiger als in der Mitte.
 // Jeder angesparte Schild ist eine weitere, größere Blase in eigener Farbe – so sieht man, wie viele man hat.
 const blaseGeo = new THREE.SphereGeometry(1.3, 28, 18);
-const blaseMat = (farbe) =>
-  new THREE.ShaderMaterial({
-    uniforms: { farbe: { value: new THREE.Color(farbe) }, kraft: { value: 1 } },
-    vertexShader: `
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vN = normalize(normalMatrix * normal);
-        vV = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 farbe;
-      uniform float kraft;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        float rand = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
-        gl_FragColor = vec4(mix(farbe, vec3(1.0), rand * 0.6), (0.1 + 0.8 * rand) * kraft);
-        #include <colorspace_fragment>
-      }`,
-    transparent: true,
-    depthWrite: false,
-  });
 const blasen = [0xbdf3ff, 0xffe27a, 0xffb0d8].map((farbe, i) => {
   const mesh = new THREE.Mesh(blaseGeo, blaseMat(farbe));
   mesh.renderOrder = 3 + i;
@@ -143,6 +122,7 @@ const blasen = [0xbdf3ff, 0xffe27a, 0xffb0d8].map((farbe, i) => {
 let level = null;
 let welt = null;
 let hind = null;
+let schwerkraft = FAHR.schwerkraft; // auf dem Mond ist sie kleiner
 
 /** Baut Strecke, Welt und Hindernisse eines Levels auf und räumt das alte ab. */
 function ladeLevel(nr) {
@@ -162,9 +142,14 @@ function ladeLevel(nr) {
   hemi.intensity = T.licht.hell;
   sonne.color.set(T.licht.sonne);
   sonne.intensity = T.licht.sonneHell;
+  lampe.intensity = T.lampe || 0;
+  schwerkraft = FAHR.schwerkraft * (level.schwerkraft ?? 1);
   welt = buildWorld(scene, T);
   hind = buildObstacles(scene, level);
-  for (const f of figuren) f.muetze(T.muetze);
+  for (const f of figuren) {
+    f.muetze(T.muetze);
+    f.helm(T.helm);
+  }
   $('hinweis').textContent = level.abseits;
   localStorage.setItem('bergabflitzer.level', level.id);
 }
@@ -302,12 +287,14 @@ function namenAnzeige() {
 
 /** Die Karten zur Auswahl des Levels, mit Bestzeit und bester Wertung. */
 function zeichneLevelWahl() {
-  $('level-wahl').innerHTML = LEVEL.map((l, i) => {
-    const b = bestzeit(l.id);
-    const n = bestnote(l.id);
-    const rekord = b ? `<span class="note">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span> ${fmtZeit(b)}` : 'noch nicht gefahren';
-    return `<button class="karte${l === level ? ' gewaehlt' : ''}" data-nr="${i}"><span class="bild">${l.symbol}</span><span class="name">${l.name}</span><span class="rekord">${rekord}</span></button>`;
-  }).join('');
+  const sterne = (l) => `<span class="note">${'★'.repeat(bestnote(l.id))}<i>${'★'.repeat(3 - bestnote(l.id))}</i></span>`;
+  const zeit = (l) => (bestzeit(l.id) ? fmtZeit(bestzeit(l.id)) : 'neu');
+  $('level-wahl').innerHTML = LEVEL.map(
+    (l, i) =>
+      `<button class="karte${l === level ? ' gewaehlt' : ''}" data-nr="${i}" title="${l.name}"><span class="bild">${l.symbol}</span><span class="name">${l.name}</span><span class="rekord">${sterne(l)}<span class="zeit">${zeit(l)}</span></span></button>`,
+  ).join('');
+  // auf dem Handy zeigen die Kacheln nur Bild und Sterne – der Name steht dann in dieser Zeile
+  $('level-name').innerHTML = `${level.symbol} ${level.name} · ${bestzeit() ? `${sterne(level)} ${zeit(level)}` : 'noch nicht gefahren'}`;
 }
 
 function waehleLevel(nr) {
@@ -544,7 +531,7 @@ function fahre(dt, steuerbar) {
     pl.y = height(pl.x, pl.z);
   }
   // Unten in der Schlucht: durch den Bach – im Winter über das Eis, auf der Vulkaninsel über Lava
-  const { eis, lava } = level.thema.wasser;
+  const { eis, lava, ruf: bachRuf = 'Platsch!', spritzer: bachSpritzer = [0x79cdfc, 0xc4ecff, 0xffffff] } = level.thema.wasser;
   let obenauf = false; // Eis trägt, von der Lava prallt man ab
   if (br && !aufBruecke && (eis || lava) && pl.y < br.wasser) {
     pl.y = br.wasser;
@@ -569,11 +556,11 @@ function fahre(dt, steuerbar) {
       } else {
         pl.speed *= 0.6;
         ton.sfx.platsch();
-        rufe('Platsch!');
-        partikel.burst(30, pl.x, br.wasser + 0.1, pl.z, 4, 7, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.14, life: 0.8, g: 16 });
+        rufe(bachRuf);
+        partikel.burst(30, pl.x, br.wasser + 0.1, pl.z, 4, 7, { colors: bachSpritzer, size: 0.14, life: 0.8, g: 16 });
       }
     } else if (!eis && !lava && pl.staubT <= 0.02 && pl.speed > 2) {
-      partikel.burst(3, pl.x, br.wasser + 0.1, pl.z, 2, 3, { colors: [0x79cdfc, 0xc4ecff, 0xffffff], size: 0.1, life: 0.5, g: 14 });
+      partikel.burst(3, pl.x, br.wasser + 0.1, pl.z, 2, 3, { colors: bachSpritzer, size: 0.1, life: 0.5, g: 14 });
     }
   }
   pl.imBach = imBach;
@@ -590,7 +577,7 @@ function fahre(dt, steuerbar) {
       // Kunststück: einmal um die eigene Achse, genau so lange, wie der Flug dauert
       pl.trick = Math.random() < 0.5 ? -1 : 1;
       pl.trickT = 0;
-      pl.trickDauer = (pl.vhop + Math.sqrt(pl.vhop * pl.vhop + 2 * FAHR.schwerkraft * pl.hop)) / FAHR.schwerkraft;
+      pl.trickDauer = (pl.vhop + Math.sqrt(pl.vhop * pl.vhop + 2 * schwerkraft * pl.hop)) / schwerkraft;
       pl.rampe = null;
       ton.sfx.schanze();
       if (steuerbar) {
@@ -609,7 +596,7 @@ function fahre(dt, steuerbar) {
       ton.sfx.sprung();
     }
   } else {
-    pl.vhop -= FAHR.schwerkraft * dt;
+    pl.vhop -= schwerkraft * dt;
     pl.hop += pl.vhop * dt;
     pl.trickT += dt;
     const boden = rf ? rf.h : 0;
@@ -662,6 +649,13 @@ function fahre(dt, steuerbar) {
           pl.rampe = null;
           ton.sfx.zisch();
           partikel.burst(22, pl.x, pl.y + 0.2, pl.z, 4, 6, spritzer);
+        } else if (L.wirkung === 'hoch') {
+          // Blubberquelle: Die Blasen tragen das Auto ein Stück nach oben – Tempo kostet das nicht
+          pl.grounded = false;
+          pl.vhop = 9.5;
+          pl.rampe = null;
+          ton.sfx.blubb();
+          partikel.burst(26, pl.x, pl.y + 0.2, pl.z, 3, 7, { ...spritzer, g: -3, life: 1.0 });
         } else {
           pl.speed *= 0.78;
           ton.sfx.platsch();
@@ -1027,6 +1021,9 @@ function schritt(dt) {
   const gy = base(-gz);
   sonne.target.position.set(gx, gy, gz);
   sonne.position.set(gx - 50, gy + 120, gz + 40);
+  // Die Laterne leuchtet ein Stück voraus; vor dem Start steht sie vor den vier Figuren
+  if (imMenu) lampe.position.set(0, base(-REIHE.z) + 3.6, REIHE.z - 4);
+  else lampe.position.set(pl.x + Math.sin(pl.heading) * 2.2, pl.y + pl.hop + 2.3, pl.z - Math.cos(pl.heading) * 2.2);
 
   welt.update(d, pl.x, pl.y, pl.z, dt);
   kamera(dt);
