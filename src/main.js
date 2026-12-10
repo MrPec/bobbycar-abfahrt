@@ -5,6 +5,7 @@ import {
   LEN, HALF_W, BRUECKEN, KANTE, SERPENTINEN, base, height, frame, posAt, slopeAt, setBahn, brueckeBei, abschnittBei, randBei, ort, kruemmung,
 } from './bahn.js';
 import { baueGegner } from './gegner.js';
+import { baueWind, WIND } from './wind.js';
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
@@ -80,9 +81,19 @@ const KAMERA = {
   abstand: 5.4,
   abstandJeTempo: 0.035,
   hoehe: 2.9,
-  hoeheJeTempo: 0.045,
+  hoeheJeTempo: 0.03,
   voraus: 9, // so weit vor Benni liegt der Punkt, auf den die Kamera schaut
   vorausJeTempo: 0.2,
+  // Die Kamera fährt mit: Sie legt sich in die Kurve, fällt beim Schub kurz zurück, sackt bei der Landung nach und zittert bei hohem Tempo
+  neigen: 0.04, // so weit legt sie sich beim Lenken in die Kurve (rad) …
+  neigenDrift: 0.05, // … und im Drift noch dazu
+  ruck: 1.2, // so weit fällt sie zurück, wenn der Schub einsetzt (Meter)
+  ruckFov: 4, // … und so viel weiter reißt das Bild dabei auf (Grad)
+  feder: 0.32, // wie tief sie bei der Landung nachsackt (je m/s Aufprall)
+  federHart: 110,
+  federDaempf: 12,
+  zittern: 0.014, // Ausschlag bei vollem Tempo (Meter)
+  zitternAb: 24, // ab diesem Tempo (m/s) beginnt es
 };
 
 // ---------- Szene ----------
@@ -129,6 +140,7 @@ const partikel = new Partikel(scene);
 // Beim Wettrennen fahren die anderen drei mit
 const gegner = baueGegner({ FAHR, absprung, partikel, sfx: ton.sfx });
 const spieler = { d: 0, lat: 0, speed: 0 }; // so sehen die Gegner die eigene Figur
+const wind = baueWind(scene);
 
 // Runder Schatten am Boden – daran sieht man beim Springen, wo Benni landet
 const schatten = new THREE.Mesh(
@@ -199,7 +211,11 @@ function ladeLevel(nr) {
   lampe.intensity = T.lampe || 0;
   schwerkraft = FAHR.schwerkraft * (level.schwerkraft ?? 1);
   welt = buildWorld(scene, T);
-  hind = buildObstacles(scene, level, { tempo: Math.sqrt((FAHR.hangkraft * level.bahn.gefaelle) / FAHR.luft), schwerkraft, absprung });
+  const tempo = Math.sqrt((FAHR.hangkraft * level.bahn.gefaelle) / FAHR.luft);
+  hind = buildObstacles(scene, level, { tempo, schwerkraft, absprung });
+  // Wimpelketten über dem Weg – aber nicht dort, wo man nach einer Schanze noch in der Luft ist
+  const flug = ((2 * absprung(tempo + 8) * FAHR.schanzenSchwung) / schwerkraft) * (tempo + 8) + 15;
+  welt.schmuecke(hind.list.filter((o) => o.typ === 'rampe').map((o) => [o.d - 10, o.d + flug]));
   if (retter) {
     scene.remove(retter);
     retter.traverse((o) => o.geometry?.dispose());
@@ -253,7 +269,7 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
-    sturz: null, wandT: 0, ab: null, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
+    sturz: null, wandT: 0, wuschT: 0, ab: null, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
   });
   gegner.leer();
   retterWeg = 0;
@@ -558,6 +574,7 @@ function autopilot(d, pathAng, perp) {
 function fahre(dt, steuerbar) {
   if (pl.sturz) return stuerzen(dt);
   let d = -pl.z;
+  const dVor = d;
   let f = frame(d);
   const pathAng = Math.atan(f.s);
   let perp = (pl.x - f.c) * f.n;
@@ -793,6 +810,7 @@ function fahre(dt, steuerbar) {
     if (pl.hop <= boden && pl.vhop <= 0) {
       pl.trick = 0;
       pl.squash = clamp(-pl.vhop / 12, 0.25, 1);
+      camFederV -= clamp(-pl.vhop, 0, 16) * KAMERA.feder; // die Kamera sackt mit durch
       pl.hop = boden;
       pl.vhop = 0;
       pl.grounded = true;
@@ -802,6 +820,7 @@ function fahre(dt, steuerbar) {
   }
 
   // Hindernisse
+  let vorbei = false;
   for (const o of hind.list) {
     if (!o.active || Math.abs(o.d - d) > 8 || o.typ === 'rampe') continue;
     if (o.typ === 'turbo') {
@@ -854,6 +873,7 @@ function fahre(dt, steuerbar) {
       }
       continue;
     }
+    if (o.d > dVor && o.d <= d && Math.abs(pl.x - o.x) < 3.2) vorbei = true; // gerade daran vorbei
     if (pl.hop > o.h) continue;
     for (const c of o.circles) {
       const dx = pl.x - c.x;
@@ -863,6 +883,18 @@ function fahre(dt, steuerbar) {
         rempeln(o, dirX, dirZ);
         break;
       }
+    }
+  }
+
+  // Was nah vorbeizieht, rauscht: Hindernisse, an denen man vorbeikommt, und die Wimpelketten über dem Weg
+  pl.wuschT -= dt;
+  if (steuerbar && pl.speed > 13 && pl.wuschT <= 0) {
+    if (vorbei && pl.invuln <= 0) {
+      pl.wuschT = 0.12;
+      ton.sfx.vorbei(clamp(pl.speed / 28, 0.5, 1.1));
+    } else if (welt.tore.some((td) => td > dVor && td <= d)) {
+      pl.wuschT = 0.12;
+      ton.sfx.tor();
     }
   }
 
@@ -914,14 +946,21 @@ function fahre(dt, steuerbar) {
     }
   }
 
-  // Staub, Grasbüschel oder Schnee – und Funken aus der Düse, solange der Turbo schiebt
+  // Staub, Grasbüschel oder Schnee – und eine Flamme aus der Düse, solange der Turbo schiebt:
+  // innen hell und heiß, außen orange; am Anfang schlägt sie am weitesten heraus.
+  // Die Flamme fährt mit dem Auto mit (sonst bliebe sie als Wolke vor der Kamera stehen).
   pl.staubT -= dt;
   if (pl.turboT > 0) {
-    for (let i = 0; i < 2; i++)
-      partikel.spawn(pl.x - dirX * 0.9 + (Math.random() - 0.5) * 0.5, pl.y + pl.hop + 0.35, pl.z - dirZ * 0.9 + (Math.random() - 0.5) * 0.5,
-        -dirX * 4 + (Math.random() - 0.5) * 2, 0.5 + Math.random() * 1.5, -dirZ * 4 + (Math.random() - 0.5) * 2, {
-          color: [0xfff27a, 0xffc93c, 0xff7a2e][Math.floor(Math.random() * 3)], size: 0.16, life: 0.35, g: -2,
+    const kraft = clamp(pl.turboT / 0.6, 0.35, 1);
+    for (let i = 0; i < 4; i++) {
+      const kern = i === 0;
+      const breit = kern ? 0.15 : 0.5;
+      partikel.spawn(pl.x - dirX * 0.9 + (Math.random() - 0.5) * breit, pl.y + pl.hop + 0.35, pl.z - dirZ * 0.9 + (Math.random() - 0.5) * breit,
+        dirX * (pl.speed - 4 - 6 * kraft) + (Math.random() - 0.5) * 1.6, 0.2 + Math.random() * 1.2, dirZ * (pl.speed - 4 - 6 * kraft) + (Math.random() - 0.5) * 1.6, {
+          color: kern ? 0xffffff : [0xfff27a, 0xffc93c, 0xff7a2e][Math.floor(Math.random() * 3)],
+          size: (kern ? 0.13 : 0.15) + 0.1 * kraft * Math.random(), life: kern ? 0.2 : 0.26 + 0.14 * kraft, g: -2, drag: 0,
         });
+    }
   }
   if (pl.grounded && pl.staubT <= 0 && pl.speed > 4) {
     pl.staubT = aufWeg ? 0.09 : 0.035;
@@ -947,7 +986,7 @@ function fahre(dt, steuerbar) {
   pl.baumT -= dt;
   pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
 
-  ton.rollen(pl.speed, aufWeg, pl.grounded);
+  ton.rollen(pl.speed, aufWeg, pl.grounded, clamp(pl.turboT / 0.5, 0, 1));
   if (steuerbar && d >= LEN) imZiel();
 }
 
@@ -1072,6 +1111,11 @@ const _wo = {};
 let camYaw = 0;
 let camTempo = 0;
 let camDa = false;
+let camRoll = 0; // so weit liegt die Kamera gerade in der Kurve (rad)
+let camRuck = 0; // 1 = der Schub hat gerade eingesetzt; klingt in einer knappen Sekunde ab
+let camFeder = 0; // so weit ist sie nach einer Landung durchgesackt (Meter) …
+let camFederV = 0; // … und so schnell bewegt sie sich dabei
+let turboVor = 0;
 const versatz = new THREE.Vector2(); // so weit ist die Bildmitte verschoben (Pixel)
 const versatzZiel = new THREE.Vector2();
 
@@ -1091,7 +1135,13 @@ function kamera(dt) {
   const H = innerHeight;
   let fov = 50;
   let rate = 3;
+  let rollZiel = 0;
+  let zittern = 0;
   versatzZiel.set(0, 0);
+  // Setzt der Schub ein, gibt es einen Ruck: Das Auto schießt nach vorn, die Kamera kommt erst danach hinterher
+  if (pl.turboT > turboVor + 0.2) camRuck = 1;
+  turboVor = pl.turboT;
+  camRuck = damp(camRuck, 0, 2.6, dt);
   if (state === 'menu') {
     // Vor dem Start: Blick von vorn auf alle vier – in dem Teil des Bildes, den die Tafel frei lässt
     const tafel = $('start').getBoundingClientRect();
@@ -1134,7 +1184,7 @@ function kamera(dt) {
     // Je schneller, desto höher und weiter weg steht die Kamera – und desto weiter voraus schaut sie.
     // Das Tempo wird dafür geglättet, damit sie bei einem Rempler nicht ruckt.
     camTempo = damp(camTempo, pl.speed, 2, dt);
-    const dist = KAMERA.abstand + camTempo * KAMERA.abstandJeTempo;
+    const dist = KAMERA.abstand + camTempo * KAMERA.abstandJeTempo + camRuck * KAMERA.ruck;
     const hoch = KAMERA.hoehe + camTempo * KAMERA.hoeheJeTempo;
     const voraus = KAMERA.voraus + camTempo * KAMERA.vorausJeTempo;
     const tx = pl.x + bx * dist;
@@ -1148,8 +1198,10 @@ function kamera(dt) {
     const vx = pl.x - bx * voraus;
     const vz = pl.z - bz * voraus;
     _blick.set(vx, fahrbahn(vx, vz) + 1.0 + pl.hop * 0.3, vz); // auf der Brücke den Planken folgen, nicht der Schlucht darunter
-    fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6; // beim Turbo reißt das Bild auf
+    fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6 + camRuck * KAMERA.ruckFov; // beim Turbo reißt das Bild auf
     rate = state === 'countdown' ? 2.5 : 9;
+    rollZiel = -(pl.steer * KAMERA.neigen * clamp(pl.speed / 18, 0, 1) + pl.driftSeite * pl.driftEin * KAMERA.neigenDrift);
+    zittern = (pl.grounded ? 1 : 0.25) * KAMERA.zittern * clamp((pl.speed - KAMERA.zitternAb) / 10, 0, 1) + camRuck * 0.03;
     // Hochkant wäre das Bild seitlich sehr eng: Blickwinkel so weit öffnen, dass man den Weg noch in voller Breite sieht
     if (camera.aspect < 1.15) fov = Math.min(92, Math.max(fov, (2 * Math.atan(Math.tan(0.56) / camera.aspect) * 180) / Math.PI));
   }
@@ -1159,13 +1211,22 @@ function kamera(dt) {
     camLook.copy(_blick);
     versatz.copy(versatzZiel);
     camDa = true;
+    camRoll = camRuck = camFeder = camFederV = 0;
   }
+  // Landung: nachsacken und zurückfedern
+  camFederV += (-KAMERA.federHart * camFeder - KAMERA.federDaempf * camFederV) * dt;
+  camFeder += camFederV * dt;
   const k = 1 - Math.exp(-rate * dt);
   camPos.lerp(_ziel, k);
   camLook.lerp(_blick, 1 - Math.exp(-(menu ? 3 : 12) * dt));
   // Gerechnet wird auf der geraden Strecke – in den Serpentinen liegt beides in der Welt woanders
   ort(camPos.x, camPos.z, _wo);
-  camera.position.set(_wo.x, camPos.y, _wo.z);
+  camera.position.set(_wo.x, camPos.y + (menu || pl.sturz ? 0 : camFeder), _wo.z);
+  if (zittern > 0) {
+    // gleichmäßiges feines Rütteln – kein Würfeln wie beim Rempler
+    camera.position.x += Math.sin(t * 53) * zittern;
+    camera.position.y += Math.sin(t * 67 + 1) * zittern;
+  }
   if (wackeln > 0) {
     camera.position.x += (Math.random() - 0.5) * wackeln;
     camera.position.y += (Math.random() - 0.5) * wackeln;
@@ -1173,6 +1234,8 @@ function kamera(dt) {
   }
   ort(camLook.x, camLook.z, _wo);
   camera.lookAt(_wo.x, camLook.y, _wo.z);
+  camRoll = damp(camRoll, rollZiel, 4, dt);
+  if (Math.abs(camRoll) > 0.0005) camera.rotateZ(camRoll);
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = neu ? fov : damp(camera.fov, fov, 4, dt);
     camera.updateProjectionMatrix();
@@ -1234,6 +1297,11 @@ function schritt(dt) {
       for (const g of gegner.liste) {
         // im Ziel bleibt die eigene Figur stehen, wo sie ist
         const dv = gegner.stoss(pl, g, state === 'run' ? 0.35 : 0, dt);
+        // wer an einem anderen vorbeizieht (oder überholt wird), hört es rauschen
+        const vorn = g.d > spieler.d;
+        if (g.vorn !== undefined && vorn !== g.vorn && state === 'run' && Math.abs(g.speed - pl.speed) > 2.5 && Math.abs(g.lat - spieler.lat) < 3.5)
+          ton.sfx.vorbei(0.8);
+        g.vorn = vorn;
         if (dv > 2 && stupsT <= 0 && state === 'run') {
           stupsT = 0.6;
           wackeln = Math.max(wackeln, 0.15);
@@ -1357,6 +1425,11 @@ function schritt(dt) {
     lampe.position.set(_wo.x, pl.y + pl.hop + 2.3, _wo.z);
   }
 
+  // Fahrtwind: ab mittlerem Tempo ziehen helle Fäden vorbei, beim Schub besonders viele
+  const schub = clamp(pl.turboT / 0.5, 0, 1);
+  const fahrt = (state === 'run' || state === 'finish') && !pl.sturz;
+  wind.update(dt, pl, fahrt ? clamp((pl.speed - WIND.ab) / (WIND.voll - WIND.ab), 0, 1) * (1 - 0.4 * schub) + 0.4 * schub : 0, schub);
+
   sortiereAus(!SERPENTINEN.some((Z) => d > Z.eng0 - 500));
   welt.update(d, pl.x, pl.y, pl.z, dt);
   kamera(dt);
@@ -1364,6 +1437,7 @@ function schritt(dt) {
 
 let gezeigteSterne = -1;
 let gezeigteLinien = -1;
+let gezeigterWisch = 0;
 let gezeigteSchilde = -1;
 let gezeigterPlatz = -1;
 
@@ -1452,6 +1526,13 @@ function anzeige() {
   $('zeit').textContent = fmtZeit(zeit);
   $('tempo').textContent = Math.round(pl.speed * 2.2);
   $('tempo').parentElement.classList.toggle('turbo', pl.turboT > 0);
+  // Beim Ruck des Schubs verwischt der Bildrand (am Handy nicht – das kostet dort zu viel Rechenzeit)
+  const wisch = !TOUCH && state === 'run' ? Math.round(clamp(camRuck * 1.6, 0, 1) * 10) / 10 : 0;
+  if (wisch !== gezeigterWisch) {
+    gezeigterWisch = wisch;
+    $('wisch').hidden = !wisch;
+    $('wisch').style.opacity = wisch;
+  }
   const p = clamp(-pl.z / LEN, 0, 1) * 100;
   $('fortschritt-balken').style.height = p + '%';
   $('fortschritt-kind').style.top = p + '%';
@@ -1489,6 +1570,7 @@ window.__spiel = {
   pl, camera, scene, figuren, waehleFigur, renderer, input, ladeLevel,
   get figur() { return figur; },
   get hind() { return hind; },
+  get welt() { return welt; },
   get level() { return level; },
   get bruecken() { return BRUECKEN; },
   bahn: { frame, base, ort, randBei, height, kruemmung, get serpentinen() { return SERPENTINEN; } },

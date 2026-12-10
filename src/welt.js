@@ -644,6 +644,81 @@ function buildMarken(T, deko) {
   return drehend;
 }
 
+// ---------- Wegrand: Pfosten und Wimpelketten ----------
+// Nah am Weg muss etwas vorbeihuschen – daran spürt man das Tempo, nicht an den Bergen in der Ferne.
+
+export const WEGRAND = {
+  pfosten: 8, // alle so viele Meter steht an beiden Seiten ein Pfosten
+  wimpel: 150, // ungefähr alle so viele Meter hängt eine Wimpelkette über dem Weg
+  hoch: 6.2, // so hoch hängt sie an den Masten (Meter) – in der Mitte hängt sie durch
+};
+const WIMPEL_FARBEN = [0xff5d73, 0xffd23a, 0x4fc3ff, 0x8be36b, 0xffffff];
+
+const eimerBei = (deko, d) => deko.buckets[Math.min(deko.buckets.length - 1, Math.max(0, Math.floor((d - D_MIN) / BUCKET)))];
+const inKehren = (d, vor, nach) => SERPENTINEN.some((Z) => d > Z.eng0 - vor && d < Z.eng1 + nach);
+
+/** Blau-weiße Pfosten im gleichen Takt an beiden Seiten – überall dort, wo nicht schon Planken, Felsen oder ein Geländer stehen. */
+function buildPfosten(deko) {
+  const geo = new Builder()
+    .add(zylinder(0.07, 0.09, 1.2, 8), 0xffffff, { p: [0, 0.52, 0] })
+    .add(zylinder(0.1, 0.1, 0.24, 8), 0x3aa0f0, { p: [0, 0.84, 0] })
+    .geometry();
+  const listen = new Map();
+  for (let d = 16; d < LEN + 70; d += WEGRAND.pfosten) {
+    if (Math.abs(d - LEN) < 5 || inKehren(d, 6, 6) || BRUECKEN.some((b) => d > b.von - 4 && d < b.bis + 4)) continue;
+    for (const seite of [-1, 1]) {
+      if (randBei(d, seite)) continue;
+      const o = posAt(d, seite * (HALF_W + 0.6));
+      if (ABSCHNITTE.length && felsBei(o.x, o.z) > 0.2) continue;
+      const eimer = eimerBei(deko, d);
+      if (!listen.has(eimer)) listen.set(eimer, []);
+      listen.get(eimer).push(o);
+    }
+  }
+  const m = new THREE.Matrix4();
+  for (const [eimer, liste] of listen) {
+    const mesh = new THREE.InstancedMesh(geo, vertexToon, liste.length);
+    liste.forEach((o, i) => mesh.setMatrixAt(i, m.makeTranslation(o.x, height(o.x, o.z) - 0.06, o.z)));
+    mesh.castShadow = true;
+    const kontur = new THREE.InstancedMesh(geo, outlineMat(0.025), liste.length);
+    kontur.instanceMatrix = mesh.instanceMatrix;
+    eimer.add(mesh, kontur);
+  }
+}
+
+/** Zwei Masten und dazwischen ein Seil mit bunten Wimpeln – man fährt unten durch. */
+function wimpelkette(d) {
+  const p = posAt(d, 0);
+  const g = new THREE.Group();
+  g.position.set(p.x, base(d), p.z);
+  g.rotation.y = p.yaw;
+  const w = HALF_W + 1.0;
+  const H = WEGRAND.hoch;
+  const b = new Builder();
+  for (const sx of [-1, 1]) {
+    b.add(zylinder(0.09, 0.12, H + 1.6, 8), 0xfff3d0, { p: [sx * w, H / 2 - 0.8, 0] });
+    b.add(kugel(0.2, 10, 8), 0xffd23a, { p: [sx * w, H + 0.12, 0] });
+  }
+  const N = 14;
+  const seil = (u) => new THREE.Vector3((u * 2 - 1) * w, H - 0.1 - 2.8 * u * (1 - u), 0);
+  const q = new THREE.Quaternion();
+  const quer = new THREE.Vector3(1, 0, 0);
+  for (let i = 0; i < N; i++) {
+    const a = seil(i / N);
+    const e = seil((i + 1) / N);
+    const mitte = a.clone().add(e).multiplyScalar(0.5);
+    const richtung = e.clone().sub(a);
+    const lang = richtung.length();
+    q.setFromUnitVectors(quer, richtung.normalize());
+    b.add(new THREE.BoxGeometry(lang + 0.02, 0.035, 0.035), 0x8a6a4a, { p: mitte.toArray(), q });
+    // der Wimpel: eine flache Pyramide, die mit der Spitze nach unten am Seil hängt
+    const neigung = Math.atan2(richtung.y, richtung.x);
+    b.add(kegel(0.3, 0.58, 4), WIMPEL_FARBEN[i % WIMPEL_FARBEN.length], { p: [mitte.x, mitte.y - 0.31, 0], r: [Math.PI, 0, -neigung], s: [1, 1, 0.14] });
+  }
+  g.add(b.mesh({ outline: 0.03 }));
+  return g;
+}
+
 // ---------- Brücke ----------
 
 const VOR = new THREE.Vector3(0, 0, -1); // Fahrtrichtung
@@ -1276,6 +1351,7 @@ export function buildWorld(szene, T) {
   for (const rest of [1000, 500, 250]) scene.add(schild(LEN - rest, `Ziel ${rest} m`));
 
   scene.add(buildAbschnitte(T));
+  buildPfosten(deko);
   const drehend = buildMarken(T, deko);
   const backdrop = buildBackdrop(T);
   scene.add(backdrop);
@@ -1299,6 +1375,34 @@ export function buildWorld(szene, T) {
     for (const w of wasser) w.material.map.offset.x += w.userData.fliesst * dt; // der Bach fließt
   }
 
+  /**
+   * Hängt die Wimpelketten auf – erst wenn die Hindernisse stehen, denn hinter einer Schanze fliegt man hoch hinaus:
+   * „gesperrt“ sind die Stücke [von, bis] der Strecke, über denen nichts hängen darf.
+   */
+  const tore = [];
+  function schmuecke(gesperrt = []) {
+    const plaetze = markenOrte(T).map((m) => ({ x: m.x, z: m.z, r: m.platz + 0.8 }));
+    const frei = (d) => {
+      if (d > LEN - 70 || inKehren(d, 45, 25)) return false;
+      if (BRUECKEN.some((b) => d > b.von - 22 && d < b.bis + 22)) return false;
+      if (gesperrt.some(([von, bis]) => d > von && d < bis)) return false;
+      for (const seite of [-1, 1]) {
+        for (const dd of [d - 6, d, d + 6]) if (randBei(dd, seite)) return false;
+        const o = posAt(d, seite * (HALF_W + 1.0));
+        if (plaetze.some((p) => Math.hypot(o.x - p.x, o.z - p.z) < p.r)) return false;
+      }
+      return true;
+    };
+    for (let soll = 100; soll < LEN - 70; soll += WEGRAND.wimpel) {
+      for (let d = soll; d < soll + WEGRAND.wimpel - 40; d += 10) {
+        if (!frei(d) || d - (tore.at(-1) ?? -1e9) < 100) continue;
+        eimerBei(deko, d).add(wimpelkette(d));
+        tore.push(d);
+        break;
+      }
+    }
+  }
+
   /** Baumstämme in der Nähe von Strecke d. */
   function treesNear(d) {
     const k = Math.floor(d / 20);
@@ -1318,5 +1422,5 @@ export function buildWorld(szene, T) {
     });
   }
 
-  return { update, treesNear, dispose };
+  return { update, treesNear, dispose, schmuecke, tore };
 }

@@ -4,6 +4,8 @@ let ctx = null;
 let master = null;
 let muted = false;
 let roll = null;
+let wind = null;
+let weiss = null; // zwei Sekunden Rauschen – für den Fahrtwind und alles, was vorbeirauscht
 let musikTimer = null;
 
 /** Muss nach einem Klick oder Tastendruck aufgerufen werden, sonst bleibt der Browser stumm. */
@@ -40,6 +42,23 @@ export function start() {
   src.connect(filt).connect(g).connect(master);
   src.start();
   roll = { filt, g };
+
+  // Fahrtwind: helles Rauschen, das mit dem Tempo lauter und höher wird
+  weiss = ctx.createBuffer(1, len, ctx.sampleRate);
+  const w = weiss.getChannelData(0);
+  for (let i = 0; i < len; i++) w[i] = Math.random() * 2 - 1;
+  const ws = ctx.createBufferSource();
+  ws.buffer = weiss;
+  ws.loop = true;
+  const wf = ctx.createBiquadFilter();
+  wf.type = 'bandpass';
+  wf.frequency.value = 500;
+  wf.Q.value = 0.6;
+  const wg = ctx.createGain();
+  wg.gain.value = 0;
+  ws.connect(wf).connect(wg).connect(master);
+  ws.start();
+  wind = { filt: wf, g: wg };
 }
 
 export function toggleMute() {
@@ -81,6 +100,28 @@ function rausch(dur, freq, vol, delay = 0) {
   g.gain.value = vol;
   src.connect(f).connect(g).connect(master);
   src.start(t);
+}
+
+/** Etwas rauscht vorbei: Das Rauschen schwillt an, wird heller und fällt wieder ab. */
+function wusch(vol, tief, hoch, dur) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = weiss;
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = 1.3;
+  f.frequency.setValueAtTime(tief, t);
+  f.frequency.exponentialRampToValueAtTime(hoch, t + dur * 0.4);
+  f.frequency.exponentialRampToValueAtTime(tief * 0.8, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t, Math.random() * 1.5);
+  src.stop(t + dur + 0.05);
 }
 
 function maeh() {
@@ -188,16 +229,21 @@ export const sfx = {
   quietsch: () => rausch(0.22, 2300 + Math.random() * 500, 0.09),
   driftStufe: (n) => [0, 1].forEach((i) => ton(660 * n * (1 + i * 0.5), 0, 0.14, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
   stups: () => ton(210, 110, 0.12, { type: 'square', vol: 0.12 }), // zwei Autos berühren sich
+  vorbei: (stark = 1) => wusch(0.3 * stark, 500, 2000, 0.3), // knapp an einem Hindernis oder einem anderen Fahrer vorbei
+  tor: () => wusch(0.26, 220, 760, 0.42), // unter einer Wimpelkette hindurch
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => ton(f, 0, i === 5 ? 0.7 : 0.18, { type: 'triangle', vol: 0.22, delay: i * 0.14 }));
   },
 };
 
-/** Rollgeräusch an Tempo und Untergrund anpassen. */
-export function rollen(speed, aufWeg, amBoden) {
+/** Rollgeräusch und Fahrtwind an Tempo und Untergrund anpassen; schub (0 … 1) lässt den Wind aufheulen. */
+export function rollen(speed, aufWeg, amBoden, schub = 0) {
   if (!roll) return;
   const t = ctx.currentTime;
+  const w = Math.min(1, Math.max(0, (speed - 6) / 30));
+  wind.g.gain.setTargetAtTime(Math.pow(w, 1.7) * 0.2 + schub * 0.07 * Math.min(1, speed / 10), t, 0.12);
+  wind.filt.frequency.setTargetAtTime(420 + speed * 36 + schub * 500, t, 0.12);
   const v = amBoden ? Math.min(1, speed / 28) : 0;
   roll.g.gain.setTargetAtTime(v * (aufWeg ? 0.3 : 0.2), t, 0.08);
   roll.filt.frequency.setTargetAtTime((aufWeg ? 260 : 130) + speed * (aufWeg ? 26 : 8), t, 0.1);

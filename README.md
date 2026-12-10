@@ -58,6 +58,11 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
   lädt nichts, und wer dabei an die Leitplanke gerät oder anrempelt, verliert den Schub.
 - Nach einer Schanze dreht man sich in der Luft einmal um sich selbst. Wer **auf der Schanze selbst abspringt**,
   fliegt noch höher und weiter hinaus („Super-Sprung!“) und dreht sich zweimal.
+- **Tempo zum Spüren**: Am Wegrand huschen blau-weiße Pfosten vorbei, über dem Weg hängen Wimpelketten, und ab
+  mittlerem Tempo ziehen helle Windfäden durchs Bild. Der Fahrtwind rauscht mit dem Tempo lauter, und wer knapp an
+  einem Hindernis oder einem Mitfahrer vorbeikommt, hört es vorbeizischen. Die Kamera legt sich in die Kurve, sackt
+  bei der Landung nach und fällt beim Turbo kurz zurück, während hinten eine Flamme herausschlägt. An den Regeln
+  ändert das alles nichts: Pfosten und Masten sind nur Kulisse, man fährt durch sie hindurch.
 - In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
   Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
 - Jedes Level hat **besondere Abschnitte**; ein orangefarbenes Schild kündigt sie an:
@@ -112,11 +117,12 @@ Webspace kopieren lässt.
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`. |
+| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`, die für die Kamera in `KAMERA`. |
 | `src/gegner.js` | Die Mitfahrer beim Wettrennen. Wie schnell sie sind und wie oft sie patzen, steht oben in `STILE`; `GUMMI` hält das Feld beisammen. |
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand, Steilstück und Serpentinen. |
-| `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken – und der Berghang der Serpentinen. |
+| `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken – und der Berghang der Serpentinen. Pfosten und Wimpelketten am Weg stehen in `WEGRAND`. |
+| `src/wind.js` | Die Windfäden, die bei Tempo durchs Bild ziehen (`WIND`: ab welchem Tempo, wie viele, wie deutlich). |
 | `src/kulisse.js` | Pflanzen der Wüste und der Tropen und alle Bauten am Wegrand (`MARKEN`): Pyramide, Sphinx, Vulkan, Windmühle, Iglu … |
 | `src/kulisse2.js` | Dasselbe für Mond, Riff und Geisterwald (`MARKEN2`): Rakete, UFO, Wrack, U-Boot, Spukhaus … |
 | `src/hindernisse.js` | Hindernisse, Schanzen, Turbo-Pfeile und Sterne samt ihrer Verteilung auf der Strecke. |
@@ -173,6 +179,14 @@ gezeichnet: bei Hindernissen als Eintrag in `GLUT`, bei Bauten über die Option 
 - `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
 - `?solo`: ohne Gegner fahren. `?saat=7` lost ihre Fahrstile immer gleich aus, `?ohnegummi` schaltet das Gummiband ab.
 
+### Tempo-Gefühl abstimmen
+
+Wie schnell sich die Fahrt anfühlt, hängt an vielen kleinen Dingen, die sich einzeln verstellen lassen:
+`KAMERA` in `src/main.js` (Neigung in der Kurve, Ruck beim Schub, Nachfedern bei der Landung, Zittern bei
+hohem Tempo – jeder Wert auf 0 schaltet seinen Teil ab), `WIND` in `src/wind.js`, `WEGRAND` in `src/welt.js`
+und die Lautstärke des Fahrtwinds in `rollen()` in `src/ton.js`. Der verwischte Bildrand beim Schub (`#wisch`
+in `src/style.css`) ist am Handy abgeschaltet, weil er dort Rechenzeit kostet.
+
 ### Gegner abstimmen
 
 Die Gegner rollen nach denselben Regeln wie die eigene Figur, holen aber nur einen Teil des Höchsttempos
@@ -186,4 +200,7 @@ der gemütliche mit der für zwei. Das Gummiband (`GUMMI`) bremst, wer der eigen
 - Serpentinen auch in anderen Welten (dafür müssten deren Strecken länger werden) und Pässe mit vier oder sechs Kehren
 - Rennen gegen den eigenen „Geist“ und zu viert online über einen kleinen Vermittlungsdienst
 - Gegner, die selbst driften und in den Abgrund fallen können
+- Schub für riskantes Fahren: Windschatten hinter einem Mitfahrer, knapp an einem Hindernis vorbei, Lande-Schub nach
+  dem Super-Sprung, Raketenstart beim Countdown – und eine Kette daraus, die das Höchsttempo hebt
+- Steilkurven in den Kehren, Abkürzungen und Gabelungen
 - Verschiedene Rutschautos und Mützen zum Freischalten
