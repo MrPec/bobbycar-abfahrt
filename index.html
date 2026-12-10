@@ -14,6 +14,7 @@
 
     <div id="hud" hidden>
       <div class="oben">
+        <div class="pille platz" hidden>🏁 <span id="platz">1.</span></div>
         <div class="pille sterne">⭐ <span id="sterne">0</span></div>
         <div class="pille schild" hidden><span id="schilde"></span></div>
         <div class="pille">⏱ <span id="zeit">0:00.0</span></div>
@@ -29,6 +30,8 @@
       <div id="ruf"></div>
     </div>
 
+    <div id="mitfahrer"></div>
+
     <div id="countdown"></div>
 
     <div id="namen" hidden><div id="wer">Wer fährt?</div></div>
@@ -38,24 +41,27 @@
       <p class="unter">Die große Bobbycar-Abfahrt</p>
       <div id="level-wahl"></div>
       <div id="level-name"></div>
+      <button id="btn-rennen" title="Fahren die anderen drei mit? (Taste G)"></button>
       <div class="tasten nur-touch">
-        <div>📱 Handy <b>neigen</b> zum Lenken · 👆 <b>tippen</b> zum Springen</div>
-        <div>⭐ Sterne zeigen den freien Weg – <b>10 Sterne</b> = 🛡️ Schutzschild</div>
+        <div>📱 <b>neigen</b> = lenken · 👆 <b>tippen</b> = springen</div>
+        <div>👆 <b>halten</b> + lenken = <b>driften</b> – gibt Schub!</div>
+        <div>⭐ <b>10 Sterne</b> = 🛡️ Schutzschild</div>
         <div class="klein">Spring über Baumstämme, Pfützen und Öl – und fahr über die Turbo-Pfeile!</div>
       </div>
       <div class="tasten nur-tasten">
         <div><kbd>←</kbd><kbd>→</kbd> oder <kbd>A</kbd><kbd>D</kbd> lenken</div>
-        <div><kbd class="breit">Leertaste</kbd> springen – über Baumstämme, Pfützen, Öl</div>
-        <div>⭐ Sterne zeigen den freien Weg – <b>10 Sterne</b> = 🛡️ Schutzschild gegen einen Rempler</div>
-        <div class="klein">Bleib auf dem Weg und weiche aus!<br />Turbo-Pfeile machen schnell – Wasser, Matsch, Öl und Eis lieber überspringen.</div>
+        <div><kbd class="breit">Leertaste</kbd> springen · <b>halten</b> + lenken = <b>driften</b></div>
+        <div>⭐ <b>10 Sterne</b> = 🛡️ Schutzschild gegen einen Rempler</div>
+        <div class="klein">Bleib auf dem Weg! Turbo-Pfeile machen schnell –<br />Wasser, Matsch, Öl und Eis lieber überspringen.</div>
       </div>
       <button id="btn-start">Los geht's!</button>
     </div>
 
     <div id="ziel" class="tafel" hidden>
-      <h2>Geschafft!</h2>
+      <h2 id="z-titel">Geschafft!</h2>
       <div id="bewertung"></div>
       <table>
+        <tr id="z-platz-zeile"><td>Platz</td><td id="z-platz"></td></tr>
         <tr><td>Zeit</td><td id="z-zeit"></td></tr>
         <tr><td>Sterne</td><td id="z-sterne"></td></tr>
         <tr><td>Rempler</td><td id="z-rempler"></td></tr>
@@ -75,7 +81,7 @@
       <button id="btn-level2" class="zweit">Level wählen</button>
     </div>
 
-    <div id="ecke"><kbd>P</kbd> Pause · <kbd>M</kbd> Ton · <kbd>R</kbd> Neustart</div>
+    <div id="ecke"><kbd>P</kbd> Pause · <kbd>M</kbd> Ton · <kbd>R</kbd> Neustart · <kbd>G</kbd> Gegner</div>
 
     <div id="touch" hidden>
       <button id="t-links">◀</button>

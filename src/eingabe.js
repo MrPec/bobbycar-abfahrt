@@ -1,9 +1,11 @@
-// Tastatur, Touch-Knöpfe und Neigen des Handys. Gesteuert wird nur mit Lenken und Springen.
+// Tastatur, Touch-Knöpfe und Neigen des Handys. Gesteuert wird nur mit Lenken und Springen –
+// wer die Sprungtaste gedrückt hält und dabei lenkt, driftet.
 
 export const input = {
   left: false,
   right: false,
   jumpBuf: 0, // ein Sprung wird kurz vorgemerkt, falls man einen Tick zu früh drückt
+  halten: false, // die Sprungtaste (oder der Finger) ist noch unten: so wird gedriftet
   tilt: 0, // Lenkung durch Neigen des Handys, -1 … 1
   tiltAktiv: false,
   get steer() {
@@ -61,6 +63,8 @@ const TASTEN = {
   KeyD: 'right',
 };
 
+let sprungTaste = '';
+
 /** onKey bekommt 'jump' oder den Tastencode (für Start, Pause, Ton …). */
 export function initInput(onKey) {
   addEventListener('keydown', (e) => {
@@ -72,6 +76,8 @@ export function initInput(onKey) {
       e.preventDefault();
       if (!e.repeat) {
         input.jumpBuf = 0.18;
+        input.halten = true;
+        sprungTaste = e.code;
         onKey('jump');
       }
     } else if (!e.repeat) {
@@ -80,11 +86,26 @@ export function initInput(onKey) {
   });
   addEventListener('keyup', (e) => {
     if (TASTEN[e.code]) input[TASTEN[e.code]] = false;
+    if (e.code === sprungTaste) input.halten = false;
     if (e.code === 'Space') e.preventDefault();
   });
   addEventListener('blur', () => {
-    input.left = input.right = false;
+    input.left = input.right = input.halten = false;
   });
+  // Der Finger, der gesprungen ist, hält den Drift – bis genau dieser Finger wieder loslässt
+  let finger = null;
+  const fingerAb = (e) => {
+    input.halten = true;
+    finger = e.pointerId;
+  };
+  const fingerAuf = (e) => {
+    if (e.pointerId === finger) {
+      finger = null;
+      input.halten = false;
+    }
+  };
+  addEventListener('pointerup', fingerAuf);
+  addEventListener('pointercancel', fingerAuf);
 
   const halten = (id, name) => {
     const el = document.getElementById(id);
@@ -109,6 +130,7 @@ export function initInput(onKey) {
     if (e.pointerType === 'mouse') return;
     e.preventDefault();
     input.jumpBuf = 0.18;
+    fingerAb(e);
     onKey('jump-tipp');
   });
   const sprung = document.getElementById('t-sprung');
@@ -116,6 +138,7 @@ export function initInput(onKey) {
     sprung.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       input.jumpBuf = 0.18;
+      fingerAb(e);
       onKey('jump');
     });
 }

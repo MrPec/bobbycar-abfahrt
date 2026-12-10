@@ -180,6 +180,14 @@ export const sfx = {
     ton(520, 140, 0.16, { vol: 0.22 });
     rausch(0.12, 1200, 0.25);
   },
+  // Driften: Die Reifen quietschen, und wenn der Schub geladen ist, klingelt es – beim großen Schub höher
+  drift: () => {
+    rausch(0.3, 2600, 0.2);
+    ton(900, 620, 0.25, { vol: 0.08 });
+  },
+  quietsch: () => rausch(0.22, 2300 + Math.random() * 500, 0.09),
+  driftStufe: (n) => [0, 1].forEach((i) => ton(660 * n * (1 + i * 0.5), 0, 0.14, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
+  stups: () => ton(210, 110, 0.12, { type: 'square', vol: 0.12 }), // zwei Autos berühren sich
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => ton(f, 0, i === 5 ? 0.7 : 0.18, { type: 'triangle', vol: 0.22, delay: i * 0.14 }));

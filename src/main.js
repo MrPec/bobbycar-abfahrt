@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   LEN, HALF_W, BRUECKEN, KANTE, SERPENTINEN, base, height, frame, posAt, slopeAt, setBahn, brueckeBei, abschnittBei, randBei, ort, kruemmung,
 } from './bahn.js';
+import { baueGegner } from './gegner.js';
 import { buildWorld, himmelTex } from './welt.js';
 import { LEVEL } from './level.js';
 import { buildObstacles, RAMPE, LACHEN } from './hindernisse.js';
@@ -18,7 +19,7 @@ import { blaseMat } from './toon.js';
 const $ = (id) => document.getElementById(id);
 
 // Zum Ausprobieren: ?auto lässt die Figur selbst fahren, ?ff=20 spult 20 Sekunden vor,
-// ?level=schnee wählt das Level, ?figur=alex die Figur.
+// ?level=schnee wählt das Level, ?figur=alex die Figur, ?solo fährt ohne Gegner.
 const params = new URLSearchParams(location.search);
 const AUTO = params.has('auto');
 const FF = parseFloat(params.get('ff') || '0');
@@ -48,6 +49,26 @@ const FAHR = {
   radius: 0.55,
   sterneJeSchild: 10, // so viele Sterne ergeben einen Schutzschild
   schildMax: 1, // Schild oder kein Schild – ansparen lässt er sich nicht (bis zu 3 Blasen wären vorbereitet)
+};
+
+// ---------- Driften: nach dem Sprung die Taste gedrückt halten und lenken ----------
+// Das Heck bricht aus, das Auto rutscht quer um die Kurve und nimmt sie dabei von selbst mit.
+// Wer lange genug driftet, bekommt beim Loslassen einen Schub.
+const DRIFT = {
+  abTempo: 9, // langsamer lässt sich nicht driften (m/s)
+  griff: 2.5, // wie schnell sich das Auto auf seine Drift-Linie einpendelt
+  neutral: -0.05, // ohne Lenken trägt es einen langsam nach außen (Winkel zum Weg, rad) …
+  linie: 2.5, // … mit Lenken in die Kurve zieht es auf die Innenlinie (Meter neben der Wegmitte) und bleibt dort …
+  zieht: 0.12, // (so stark, in rad je Meter Abstand zur Linie – höchstens „rein“)
+  rein: 0.16,
+  raus: 0.2, // … und mit Gegenlenken kräftig nach außen
+  pause: 0.5, // Sekunden, bis nach einem abgebrochenen Drift der nächste beginnen kann
+  laden: 0.5, // bei so viel Kurve (rad/s) lädt sich der Schub in voller Geschwindigkeit auf – geradeaus gar nicht
+  stufe: [0, 0.8, 2.0], // Sekunden in der Kurve bis zum kleinen und zum großen Schub
+  schub: [0, 0.6, 1.2], // so lange schiebt der Turbo danach …
+  stoss: [0, 1.5, 3], // … und so viel Tempo gibt es sofort
+  quer: 0.5, // so weit steht das Auto dabei quer (rad)
+  funken: [null, [0x7fd6ff, 0xffffff, 0x4fc3ff], [0xffc93c, 0xff7a2e, 0xfff27a]], // Farbe der Funken je Stufe
 };
 
 /** Mit so viel Schwung nach oben verlässt man die Schanze – je schneller, desto höher. */
@@ -104,6 +125,9 @@ ring.renderOrder = 2;
 ring.visible = false;
 scene.add(ring);
 const partikel = new Partikel(scene);
+// Beim Wettrennen fahren die anderen drei mit
+const gegner = baueGegner({ FAHR, absprung, partikel, sfx: ton.sfx });
+const spieler = { d: 0, lat: 0, speed: 0 }; // so sehen die Gegner die eigene Figur
 
 // Runder Schatten am Boden – daran sieht man beim Springen, wo Benni landet
 const schatten = new THREE.Mesh(
@@ -215,6 +239,9 @@ let sternSerieT = 0;
 let wackeln = 0;
 let stuerze = 0;
 let gruss = 3; // Sekunden, bis am Start wieder jemand von sich aus winkt
+let rennen = !params.has('solo') && localStorage.getItem('bergabflitzer.rennen') !== 'aus'; // fahren die anderen mit?
+let stupsT = 0; // Sekunden, bis der nächste Stups unter Fahrern wieder zu hören ist
+let zielPlatz = 0;
 
 // Bestzeit und beste Wertung merkt sich der Browser je Level
 const bestzeit = (id = level.id) => parseFloat(localStorage.getItem(`bergabflitzer.best.${id}`) || '0');
@@ -225,8 +252,9 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
-    sturz: null, wandT: 0, ab: null,
+    sturz: null, wandT: 0, ab: null, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
   });
+  gegner.leer();
   retterWeg = 0;
   retter.visible = false;
   stuerze = 0;
@@ -371,6 +399,8 @@ function starte() {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
   }
   reset();
+  // ?saat=7 lost die Fahrstile der Gegner immer gleich aus – zum Testen
+  if (rennen) gegner.reset(figuren.filter((f) => f !== figur), startX, REIHE.z, +(params.get('saat') || (AUTO || FF ? 4711 : Date.now() % 100000)));
   if (ausMenu) {
     camDa = false; // Schnitt: die Kamera steht jetzt hinter dem Auto
     pl.squash = 0.7; // … und die Figur plumpst auf den Sitz
@@ -403,6 +433,15 @@ function imZiel() {
   $('z-zeit').textContent = fmtZeit(zeit);
   $('z-sterne').textContent = `${sterne} von ${hind.stars.length}`;
   $('z-rempler').textContent = rempler === 0 ? 'keiner – super!' : String(rempler);
+  // Wettrennen: Wer war schon vor einem da?
+  const mit = gegner.liste.length;
+  zielPlatz = mit ? gegner.platz(LEN) : 0;
+  $('z-platz-zeile').hidden = !mit;
+  $('z-titel').textContent = zielPlatz === 1 ? 'Gewonnen! 🏆' : 'Geschafft!';
+  if (mit) {
+    const sieger = gegner.liste.filter((g) => g.zeit !== null).sort((a, b) => a.zeit - b.zeit)[0];
+    $('z-platz').textContent = zielPlatz === 1 ? `1. von ${mit + 1} – Erster!` : `${zielPlatz}. von ${mit + 1} – ${sieger.name} hat gewonnen`;
+  }
   const alt = bestzeit();
   if (!alt || zeit < alt - 0.005) {
     localStorage.setItem(`bergabflitzer.best.${level.id}`, zeit.toFixed(2));
@@ -441,10 +480,24 @@ initInput((code) => {
   else if (code === 'KeyP' || code === 'Escape') pause(state !== 'pause');
   else if (code === 'KeyM') ton.toggleMute();
   else if (code === 'KeyR') neustart();
+  else if (code === 'KeyG') schalteRennen();
   else if (/^Digit[1-9]$/.test(code)) waehleLevel(+code.slice(5) - 1);
   else if (code === 'ArrowLeft' || code === 'KeyA') waehleFigur(figuren.indexOf(figur) - 1);
   else if (code === 'ArrowRight' || code === 'KeyD') waehleFigur(figuren.indexOf(figur) + 1);
 });
+/** Wettrennen an oder aus – nur vor dem Start. */
+function schalteRennen(an = !rennen) {
+  if (state !== 'menu') return;
+  rennen = an;
+  localStorage.setItem('bergabflitzer.rennen', an ? 'an' : 'aus');
+  zeigeRennen();
+}
+function zeigeRennen() {
+  $('btn-rennen').textContent = rennen ? '🏁 Wettrennen: an' : '⏱ Wettrennen: aus';
+  $('btn-rennen').classList.toggle('aus', !rennen);
+}
+$('btn-rennen').addEventListener('click', () => schalteRennen());
+zeigeRennen();
 $('btn-pause').addEventListener('click', () => pause(state !== 'pause'));
 $('btn-neustart').addEventListener('click', neustart);
 $('btn-start').addEventListener('click', starte);
@@ -477,6 +530,10 @@ function autopilot(d, pathAng, perp) {
       const dd = o.d - d;
       if (dd < -1 || dd > 34) continue;
       frei = Math.min(frei, Math.abs(kand - o.lat) - o.halfW - 0.5);
+    }
+    for (const g of gegner.liste) {
+      const dd = g.d - d;
+      if (dd > -1 && dd < 6 + pl.speed * 0.4 && g.speed < pl.speed + 1.5) frei = Math.min(frei, Math.abs(kand - g.lat) - 1.3);
     }
     const wert = Math.min(frei, 1.2) * 3 - Math.abs(kand - perp) * 0.25 - Math.abs(kand) * 0.1 - Math.max(0, kand * kante - 1.2) * 1.5;
     if (wert > bestWert) {
@@ -519,10 +576,54 @@ function fahre(dt, steuerbar) {
   }
   input.jumpBuf = Math.max(0, input.jumpBuf - dt);
 
+  // Driften: Wer nach dem Sprung die Taste gedrückt hält und dabei lenkt, rutscht mit dem Heck herum
+  const halten = steuerbar && !AUTO && input.halten;
+  const kurve = kruemmung(d);
+  if (pl.drift) {
+    if (!halten || pl.speed < DRIFT.abTempo - 3 || pl.schlingerT > 0 || (pl.grounded && !aufWeg)) driftEnde(!halten);
+  } else if (halten && pl.grounded && !pl.rampe && aufWeg && pl.schlingerT <= 0 && pl.driftAus <= 0 && pl.speed > DRIFT.abTempo && Math.abs(st) > 0.35) {
+    Object.assign(pl, { drift: Math.sign(st), driftSeite: Math.sign(st), driftT: 0, driftStufe: 0, quietschT: 0 });
+    ton.sfx.drift();
+  }
+
   // Lenken – in der Luft nur noch halb so stark
   pl.steer = damp(pl.steer, st, 10, dt);
   const dreh = FAHR.lenken * (pl.grounded ? 1 : 0.5) * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1));
-  if (pl.schlingerT > 0) {
+  let mit = 0; // Anteil der Kehre, den das Auto von selbst mitnimmt
+  if (pl.drift) {
+    // Im Drift pendelt sich das Auto auf eine Linie ein: Ohne Lenken trägt es einen langsam nach außen,
+    // mit Lenken zieht es auf die Innenlinie, mit Gegenlenken nach außen. Das gilt schon im Sprung davor.
+    const rein = clamp(pl.steer * pl.drift, -1, 1);
+    const innen = clamp((pl.drift * DRIFT.linie - perp) * DRIFT.zieht, -DRIFT.rein, DRIFT.rein);
+    const winkel = pl.drift * DRIFT.neutral * (1 - Math.abs(rein)) + (rein > 0 ? rein * innen : rein * pl.drift * DRIFT.raus);
+    pl.heading = damp(pl.heading, pathAng + winkel, DRIFT.griff, dt);
+    if (Math.sign(kurve) === pl.drift) mit = 1;
+  }
+  if (pl.drift && pl.grounded) {
+    // Nur in der Kurve lädt sich der Schub auf: in der Kehre oder wo der Weg selbst sich biegt
+    const biegung = (kurve + (Math.atan(frame(d + 2).s) - Math.atan(frame(d - 2).s)) / 4) * pl.speed * pl.drift;
+    pl.driftT += clamp(biegung / DRIFT.laden, 0, 1) * dt;
+    const stufe = pl.driftT >= DRIFT.stufe[2] ? 2 : pl.driftT >= DRIFT.stufe[1] ? 1 : 0;
+    if (stufe > pl.driftStufe) {
+      pl.driftStufe = stufe;
+      ton.sfx.driftStufe(stufe);
+    }
+    pl.quietschT -= dt;
+    if (pl.quietschT <= 0) {
+      pl.quietschT = 0.28;
+      ton.sfx.quietsch();
+    }
+    // Staub von den Hinterrädern – sobald der Schub geladen ist, sprühen farbige Funken
+    const quer = pl.heading + pl.drift * DRIFT.quer;
+    const farben = DRIFT.funken[pl.driftStufe] || level.thema.staub.weg;
+    for (const seite of [-1, 1])
+      partikel.spawn(pl.x - Math.sin(quer) * 0.55 + Math.cos(quer) * 0.32 * seite, pl.y + 0.12, pl.z + Math.cos(quer) * 0.55 + Math.sin(quer) * 0.32 * seite,
+        -Math.sin(pl.heading) * 2 + (Math.random() - 0.5) * 2, 1 + Math.random() * (pl.driftStufe ? 2.5 : 1.2), Math.cos(pl.heading) * 2 + (Math.random() - 0.5) * 2, {
+          color: farben[Math.floor(Math.random() * farben.length)], size: pl.driftStufe ? 0.11 : 0.13, life: pl.driftStufe ? 0.4 : 0.5, g: pl.driftStufe ? 7 : 2,
+        });
+  } else if (pl.drift) {
+    // im Sprung vor dem Drift: nichts weiter
+  } else if (pl.schlingerT > 0) {
     // Auf Öl: das Auto pendelt hin und her und lässt sich kaum lenken
     const k = Math.min(1, pl.schlingerT / 0.4);
     pl.heading += (pl.steer * dreh * 0.3 + Math.sin(pl.schlingerT * FAHR.schlingerTakt) * FAHR.schlingerStark * k) * dt;
@@ -531,8 +632,10 @@ function fahre(dt, steuerbar) {
     if (Math.abs(st) < 0.1 && pl.grounded) pl.heading = damp(pl.heading, pathAng, FAHR.ausrichten, dt);
   }
   // In einer Kehre dreht sich die Strecke unter dem Auto weg: Wer nicht einlenkt, fährt geradeaus in die Leitplanke
-  pl.heading -= kruemmung(d) * pl.speed * Math.cos(pl.heading) * dt;
+  pl.heading -= kurve * pl.speed * Math.cos(pl.heading) * (1 - mit) * dt;
   pl.heading = clamp(pl.heading, pathAng - 1.0, pathAng + 1.0);
+  pl.driftEin = damp(pl.driftEin, pl.drift ? 1 : 0, 9, dt);
+  pl.driftAus -= dt;
 
   // Tempo: der Hang zieht, Luft und Untergrund bremsen
   const gefaelle = slopeAt(d) * Math.cos(pl.heading);
@@ -570,6 +673,7 @@ function fahre(dt, steuerbar) {
       pl.x = f.c + perp / f.n;
       pl.heading = damp(pl.heading, Math.atan(f.s), 6, dt); // an der Wand entlang
       pl.speed *= Math.exp(-0.45 * dt); // Schrammen bremst ein wenig
+      if (pl.drift) driftEnde(false); // … und der Drift ist dahin
       if (pl.wandT <= 0 && pl.speed > 5 && pl.grounded) {
         pl.wandT = 0.3;
         ton.sfx.schramm();
@@ -837,6 +941,20 @@ function fahre(dt, steuerbar) {
   if (steuerbar && d >= LEN) imZiel();
 }
 
+/** Der Drift ist vorbei. Wer selbst losgelassen hat, bekommt den aufgeladenen Schub. */
+function driftEnde(belohnt) {
+  const stufe = belohnt ? pl.driftStufe : 0;
+  pl.drift = 0;
+  pl.driftStufe = 0;
+  if (!belohnt) pl.driftAus = DRIFT.pause;
+  if (!stufe) return;
+  pl.turboT = Math.max(pl.turboT, DRIFT.schub[stufe]);
+  pl.speed += DRIFT.stoss[stufe];
+  ton.sfx.turbo();
+  rufe(stufe > 1 ? 'Super-Drift!' : 'Drift!');
+  partikel.burst(10 + stufe * 6, pl.x, pl.y + 0.3, pl.z, 4, 3, { colors: DRIFT.funken[stufe], size: 0.13, life: 0.5, g: 6 });
+}
+
 /** Über die Kante: Das Auto fällt in den Abgrund. */
 function sturzBeginn(d, f, perp, dirX, dirZ) {
   const seite = Math.sign(perp);
@@ -852,7 +970,7 @@ function sturzBeginn(d, f, perp, dirX, dirZ) {
     // die Kamera schwebt über die Kante hinaus und schaut hinunter
     kamera: new THREE.Vector3(pl.x - dirX * 5 + seite * f.n * 1.5, pl.y + 6.5, pl.z - dirZ * 5 + seite * f.s * f.n * 1.5),
   };
-  Object.assign(pl, { hop: 0, vhop: 0, grounded: false, rampe: null, trick: 0, schlingerT: 0, turboT: 0, bumpT: 1 });
+  Object.assign(pl, { hop: 0, vhop: 0, grounded: false, rampe: null, trick: 0, schlingerT: 0, turboT: 0, bumpT: 1, drift: 0 });
   stuerze++;
   retterWeg = 0;
   ton.sfx.fall();
@@ -928,6 +1046,7 @@ function rempeln(o, dirX, dirZ) {
   pl.speed *= 0.35;
   pl.bumpT = 1;
   pl.invuln = 1.2;
+  pl.drift = 0;
   rempler++;
   wackeln = 0.55;
   ton.sfx.rempler(o.kind);
@@ -1095,14 +1214,35 @@ function schritt(dt) {
     }
   }
 
+  // Die Mitfahrer rollen mit – und wer sich berührt, schiebt sich weg
+  if (gegner.liste.length && (state === 'run' || state === 'finish')) {
+    const fp = frame(-pl.z);
+    Object.assign(spieler, { d: -pl.z, lat: (pl.x - fp.c) * fp.n, speed: pl.speed });
+    gegner.update(dt, { hind, schwerkraft, spieler, gummi: state === 'run' && !params.has('ohnegummi') });
+    stupsT -= dt;
+    if (!pl.sturz)
+      for (const g of gegner.liste) {
+        // im Ziel bleibt die eigene Figur stehen, wo sie ist
+        const dv = gegner.stoss(pl, g, state === 'run' ? 0.35 : 0, dt);
+        if (dv > 2 && stupsT <= 0 && state === 'run') {
+          stupsT = 0.6;
+          wackeln = Math.max(wackeln, 0.15);
+          ton.sfx.stups();
+          rufe('Hoppla!');
+        }
+      }
+  }
+
   const d = -pl.z;
   hind.update(dt, t, d);
   partikel.update(dt);
 
   // Vor dem Start stehen alle neben ihren Autos. Danach fährt die gewählte Figur los, die anderen feuern sie an.
   const imMenu = state === 'menu';
+  if (!imMenu) gegner.zeige(dt, t, d);
   for (const f of figuren) {
     if (f === figur && !imMenu) continue;
+    if (!imMenu && gegner.liste.some((g) => g.figur === f)) continue; // fährt mit
     if (!imMenu && pl.z < -90) {
       f.root.visible = false; // längst außer Sicht
       continue;
@@ -1141,13 +1281,14 @@ function schritt(dt) {
   r.position.set(pl.x, pl.y + pl.hop, pl.z);
   // Beim Schlingern dreht sich das Auto sichtbar quer
   r.rotation.y = -pl.heading + Math.sin(pl.schlingerT * FAHR.schlingerTakt + 1.2) * 0.55 * Math.min(1, pl.schlingerT / 0.4);
+  r.rotation.y -= pl.driftSeite * DRIFT.quer * pl.driftEin; // im Drift steht das Auto quer
   // Kunststück nach der Schanze: eine ganze Drehung in der Luft
   if (pl.trick) r.rotation.y += pl.trick * Math.PI * 2 * smoothstep(0.1, 0.9, pl.trickT / pl.trickDauer);
   let nick = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
   if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
   else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);
   r.rotation.x = damp(r.rotation.x, nick, 14, dt);
-  r.rotation.z = -pl.steer * 0.07 + (pl.sturz ? pl.sturz.roll : 0); // im Sturz überschlägt es sich
+  r.rotation.z = -pl.steer * 0.07 - pl.driftSeite * 0.1 * pl.driftEin + (pl.sturz ? pl.sturz.roll : 0); // im Sturz überschlägt es sich
   figur.update(dt, {
     t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
     squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
@@ -1214,7 +1355,63 @@ function schritt(dt) {
 let gezeigteSterne = -1;
 let gezeigteLinien = -1;
 let gezeigteSchilde = -1;
+let gezeigterPlatz = -1;
+
+// Wettrennen: ein Punkt je Mitfahrer an der Fortschrittsleiste und ein Namensschild über jedem Kopf
+const punkte = figuren.map((f) => {
+  const el = document.createElement('div');
+  el.className = 'fortschritt-gegner';
+  el.style.background = `linear-gradient(${hex(f.def.haar)} 46%, ${hex(f.def.haut)} 46%)`;
+  el.hidden = true;
+  $('fortschritt').insertBefore(el, $('fortschritt-kind'));
+  return el;
+});
+const mitNamen = figuren.map((f) => {
+  const el = document.createElement('span');
+  el.textContent = f.def.name;
+  el.hidden = true;
+  $('mitfahrer').append(el);
+  return el;
+});
+
+function mitfahrerAnzeige() {
+  const W = innerWidth;
+  const H = innerHeight;
+  camera.updateMatrixWorld();
+  figuren.forEach((f, i) => {
+    const g = gegner.liste.find((g) => g.figur === f);
+    punkte[i].hidden = !g;
+    let zeigen = !!g && g.sichtbar && state !== 'menu';
+    if (g) punkte[i].style.top = clamp(g.d / LEN, 0, 1) * 100 + '%';
+    if (zeigen) {
+      ort(g.x, g.z, _wo);
+      _v.set(_wo.x, g.y + g.hop + f.stand.hoch + 0.1, _wo.z);
+      const fern = _v.distanceTo(camera.position);
+      _v.project(camera);
+      zeigen = _v.z < 1 && fern < 85 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+      if (zeigen) {
+        mitNamen[i].style.transform = `translate(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(-50%, -100%)`;
+        mitNamen[i].style.opacity = clamp((85 - fern) / 25, 0, 1).toFixed(2);
+      }
+    }
+    mitNamen[i].hidden = !zeigen;
+  });
+  const platz = gegner.liste.length ? (state === 'finish' ? zielPlatz : gegner.platz(-pl.z)) : 0;
+  if (platz !== gezeigterPlatz) {
+    const el = $('platz');
+    el.textContent = platz + '.';
+    el.parentElement.hidden = !platz;
+    if (platz && gezeigterPlatz > 0) {
+      el.parentElement.classList.remove('hops');
+      void el.offsetWidth;
+      el.parentElement.classList.add('hops');
+    }
+    gezeigterPlatz = platz;
+  }
+}
+
 function anzeige() {
+  mitfahrerAnzeige();
   if (state === 'menu') return namenAnzeige();
   if (sterne !== gezeigteSterne) {
     // Die Sternen-Anzeige hüpft bei jedem eingesammelten Stern
@@ -1284,7 +1481,9 @@ window.__spiel = {
   get hind() { return hind; },
   get level() { return level; },
   get bruecken() { return BRUECKEN; },
-  bahn: { frame, base, ort, randBei, height, get serpentinen() { return SERPENTINEN; } },
+  bahn: { frame, base, ort, randBei, height, kruemmung, get serpentinen() { return SERPENTINEN; } },
+  gegner, schalteRennen,
+  get rennen() { return rennen; },
   /** Nur zum Testen: Benni an eine Stelle der Strecke setzen und anhalten. */
   setze(d, lat = 0) {
     const f = frame(d);

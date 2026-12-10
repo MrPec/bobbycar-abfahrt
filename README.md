@@ -1,11 +1,18 @@
 # Bennis Bergab-Flitzer
 
 Ein niedliches Browser-Spiel: Benni saust auf seinem Rutschauto den Berg hinunter.
-Gesehen wird von hinten (Third Person), gelenkt wie in einem Kart-Spiel – nur gemütlicher
-und ohne Verlieren. Gesteuert wird nur mit **Lenken und Springen**; rollen tut es von allein.
+Gesehen wird von hinten (Third Person), gelenkt wie in einem Kart-Spiel – nur gemütlicher.
+Gesteuert wird nur mit **Lenken und Springen**; rollen tut es von allein.
 
 Vor dem Start stehen **Alex, Daniela, Max und Benni** neben ihren Autos. Wer angetippt wird,
-winkt und fährt; die anderen feuern beim Start an. Mit der Tastatur wählen die Pfeiltasten.
+winkt und fährt. Mit der Tastatur wählen die Pfeiltasten.
+
+**Wettrennen:** Die drei anderen fahren als Gegner mit. Sie weichen aus, springen, nehmen Schanzen und
+Turbo-Pfeile – und übersehen auch mal ein Hindernis. Einer ist flott, einer mittel, einer gemütlich; wer
+welchen Fahrstil bekommt, wird vor jedem Rennen neu gelost. Oben steht der eigene Platz, an der
+Fortschrittsleiste sieht man, wo die anderen sind, und im Ziel, wer gewonnen hat. Wer einem Gegner hinten
+auffährt, wird gebremst und schiebt ihn an. Mit dem Schalter „Wettrennen“ auf der Starttafel (Taste `G`)
+fährt man stattdessen allein; dann feuern die anderen am Start an.
 
 Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird es steiler und schneller:
 
@@ -44,6 +51,11 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
 - Auch über Lachen auf dem Weg kann man springen. Fährt man hindurch, bremst **Wasser**
   ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
 - **Turbo-Pfeile** auf dem Weg geben für einen Moment kräftig Schub.
+- **Driften**: Wer nach dem Sprung die Taste gedrückt hält (auf dem Handy: den Finger liegen lässt) und lenkt,
+  rutscht mit dem Heck herum. Das Auto nimmt die Kurve dann von selbst mit: Mit Lenken zieht es auf die
+  Innenlinie, ohne Lenken trägt es einen langsam nach außen, mit Gegenlenken schnell. In der Kurve lädt sich
+  dabei ein Schub auf – erst sprühen blaue, dann orange Funken –, den man beim Loslassen bekommt. Geradeaus
+  lädt nichts, und wer dabei an die Leitplanke gerät oder anrempelt, verliert den Schub.
 - Nach einer Schanze dreht man sich in der Luft einmal um sich selbst.
 - In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
   Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
@@ -79,7 +91,8 @@ Webspace kopieren lässt.
 | Taste | Wirkung |
 | --- | --- |
 | `←` `→` oder `A` `D` | lenken |
-| `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) |
+| `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) – gedrückt halten und lenken: driften |
+| `G` | im Startbildschirm das Wettrennen an- oder ausschalten |
 | `1` bis `8` | im Startbildschirm das Level wählen |
 | `P` oder `Esc` | Pause |
 | `M` | Ton an/aus |
@@ -89,7 +102,7 @@ Webspace kopieren lässt.
 
 - **Neigen** lenkt: das Handy wie ein Lenkrad nach links oder rechts kippen. Das geht quer
   wie hochkant. Ab etwa 20° ist der Einschlag voll (`TOT` und `VOLL` in `src/eingabe.js`).
-- **Tippen** irgendwo aufs Bild springt.
+- **Tippen** irgendwo aufs Bild springt. Bleibt der Finger liegen, während man lenkt, wird gedriftet.
 - Das iPhone fragt beim ersten Start, ob die Seite die Bewegungssensoren nutzen darf.
   Wer ablehnt oder ein Gerät ohne Sensoren hat, bekommt Knöpfe für Links, Rechts und Hüpfen.
 - Oben links gibt es einen Pause-Knopf. Während der Fahrt bleibt der Bildschirm an.
@@ -98,7 +111,8 @@ Webspace kopieren lässt.
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`. |
+| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`. |
+| `src/gegner.js` | Die Mitfahrer beim Wettrennen. Wie schnell sie sind und wie oft sie patzen, steht oben in `STILE`; `GUMMI` hält das Feld beisammen. |
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand, Steilstück und Serpentinen. |
 | `src/welt.js` | Boden, Weg, Bäume, Blumen, Start- und Zielbogen, Berge, Wolken, Schneeflocken – und der Berghang der Serpentinen. |
@@ -156,13 +170,19 @@ gezeichnet: bei Hindernissen als Eintrag in `GLUT`, bei Bauten über die Option 
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
 - `?level=schnee` (oder `wiese`, `wueste`, `tropen`, `mond`, `riff`, `nacht`, `pass`): gleich in diesem Level starten.
 - `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
+- `?solo`: ohne Gegner fahren. `?saat=7` lost ihre Fahrstile immer gleich aus, `?ohnegummi` schaltet das Gummiband ab.
+
+### Gegner abstimmen
+
+Die Gegner rollen nach denselben Regeln wie die eigene Figur, holen aber nur einen Teil des Höchsttempos
+heraus (`kraft` in `STILE`). Ohne Gummiband kommt der flotte etwa mit der Zeit für drei Sterne ins Ziel,
+der gemütliche mit der für zwei. Das Gummiband (`GUMMI`) bremst, wer der eigenen Figur weit vorausfährt
+(bis zu 20 %), und beschleunigt, wer weit zurückliegt (bis zu 10 %).
 
 ## Ideen für später
 
 - Weitere Strecken (Strand, Stadt, Süßigkeitenland) und eine zufällige Strecke pro Tag
-- **Driften**: In den Kehren das Heck ausbrechen lassen (Lenken halten und springen oder eine eigene Taste),
-  enger um die Kurve kommen und am Ausgang einen kleinen Schub bekommen
 - Serpentinen auch in anderen Welten (dafür müssten deren Strecken länger werden) und Pässe mit vier oder sechs Kehren
-- Rennen zu viert: erst gegen den eigenen „Geist“, dann online über einen kleinen Vermittlungsdienst
-- Mitfahrer zum Überholen
+- Rennen gegen den eigenen „Geist“ und zu viert online über einen kleinen Vermittlungsdienst
+- Gegner, die selbst driften und in den Abgrund fallen können
 - Verschiedene Rutschautos und Mützen zum Freischalten
