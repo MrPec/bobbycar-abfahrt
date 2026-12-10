@@ -73,6 +73,36 @@ const DRIFT = {
   funken: [null, [0x7fd6ff, 0xffffff, 0x4fc3ff], [0xffc93c, 0xff7a2e, 0xfff27a]], // Farbe der Funken je Stufe
 };
 
+// ---------- Schub für mutiges Fahren ----------
+// Wer knapp an Hindernissen vorbeifährt, im Windschatten bleibt, nach dem Super-Sprung landet oder den Start
+// genau trifft, bekommt einen kleinen Schub. Mehrere davon kurz hintereinander ergeben eine Kette – und solange
+// die hält, liegt das Höchsttempo höher. ?ohnebonus schaltet das alles ab.
+const BONUS = {
+  an: !params.has('ohnebonus'),
+  knapp: 0.75, // so wenig Luft (Meter) muss zwischen Auto und Hindernis bleiben, damit es als „knapp“ zählt
+  knappSchub: 0.4, // Sekunden Turbo …
+  knappStoss: 1.0, // … und so viel Tempo sofort (m/s)
+  drueberSchub: 0.3, // über ein Hindernis hinweggesprungen
+  drueberStoss: 0.6,
+  sogWeit: 14, // bis so weit hinter einem Mitfahrer (Meter) …
+  sogNah: 1.5,
+  sogBreit: 1.3, // … und höchstens so weit seitlich versetzt fährt man in seinem Windschatten
+  sogLuft: 0.6, // dort bremst die Luft nur noch so viel
+  sogLaden: 1.2, // nach so vielen Sekunden im Windschatten zündet der Schub
+  sogSchub: 1.0,
+  sogStoss: 2.5,
+  sogPause: 2, // Sekunden bis zum nächsten
+  landeSchub: 0.8, // Landung nach einem Super-Sprung
+  landeStoss: 2,
+  raketeFenster: 0.45, // so viele Sekunden vor „Los!“ muss man drücken …
+  raketeZuFrueh: 1.3, // … wer schon so früh drückt, hat ihn verspielt
+  raketeTempo: 5, // m/s obendrauf beim Start
+  raketeSchub: 1.0,
+  ketteZeit: 4, // so lange hält die Kette ohne neuen Schub (Sekunden)
+  ketteMax: 5, // mehr Glieder zählen nicht mehr fürs Tempo
+  ketteLuft: 0.03, // je Glied bremst die Luft um so viel weniger (5 Glieder: gut 8 % mehr Höchsttempo)
+};
+
 /** Mit so viel Schwung nach oben verlässt man die Schanze – je schneller, desto höher. */
 const absprung = (tempo) => clamp(tempo * 0.3 + 3, 6.5, 12.5);
 
@@ -258,6 +288,8 @@ let stuerze = 0;
 let gruss = 3; // Sekunden, bis am Start wieder jemand von sich aus winkt
 let rennen = !params.has('solo') && localStorage.getItem('bergabflitzer.rennen') !== 'aus'; // fahren die anderen mit?
 let stupsT = 0; // Sekunden, bis der nächste Stups unter Fahrern wieder zu hören ist
+const zaehler = {};
+let rakete = ''; // beim Countdown: '' = noch nicht gedrückt, 'ja' = genau getroffen, 'frueh' = verspielt
 let zielPlatz = 0;
 
 // Bestzeit und beste Wertung merkt sich der Browser je Level
@@ -269,7 +301,7 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
-    sturz: null, wandT: 0, wuschT: 0, ab: null, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
+    sturz: null, wandT: 0, wuschT: 0, ab: null, sog: false, sogT: 0, sogAus: 0, kette: 0, ketteT: 0, landeSchub: false, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
   });
   gegner.leer();
   retterWeg = 0;
@@ -278,6 +310,7 @@ function reset() {
   for (const bl of blasen) bl.ein = bl.platzt = 0;
   zeit = sterne = rempler = 0;
   sternSerie = 0;
+  for (const k of Object.keys(zaehler)) delete zaehler[k];
   hind.reset();
 }
 
@@ -425,6 +458,7 @@ function starte() {
   state = 'countdown';
   cd = 3.2;
   cdText = '';
+  rakete = '';
   $('namen').hidden = true;
   $('start').hidden = true;
   $('ziel').hidden = true;
@@ -655,9 +689,30 @@ function fahre(dt, steuerbar) {
   pl.driftEin = damp(pl.driftEin, pl.drift ? 1 : 0, 9, dt);
   pl.driftAus -= dt;
 
+  // Windschatten: dicht hinter einem Mitfahrer bremst die Luft weniger – und nach einer Weile zündet ein Schub
+  pl.sog = false;
+  if (steuerbar && BONUS.an && pl.speed > 12)
+    for (const g of gegner.liste) {
+      const dd = g.d - d;
+      if (g.zeit === null && dd > BONUS.sogNah && dd < BONUS.sogWeit && Math.abs(g.lat - perp) < BONUS.sogBreit) pl.sog = true;
+    }
+  pl.sogAus -= dt;
+  if (pl.sog && pl.sogAus <= 0) {
+    pl.sogT += dt;
+    if (pl.sogT >= BONUS.sogLaden) {
+      pl.sogT = 0;
+      pl.sogAus = BONUS.sogPause;
+      belohne('Windschatten!', BONUS.sogSchub, BONUS.sogStoss);
+    }
+  } else pl.sogT = Math.max(0, pl.sogT - dt * 2);
+  // Die Schwung-Kette reißt, wenn zu lange nichts dazukommt oder man neben dem Weg landet
+  pl.ketteT -= dt;
+  if (pl.kette && (pl.ketteT <= 0 || pl.wieseT > 0.6)) pl.kette = 0;
+
   // Tempo: der Hang zieht, Luft und Untergrund bremsen
   const gefaelle = slopeAt(d) * Math.cos(pl.heading);
-  let acc = FAHR.hangkraft * gefaelle - FAHR.luft * pl.speed * pl.speed;
+  const luft = FAHR.luft * (pl.sog ? BONUS.sogLuft : 1) * (1 - BONUS.ketteLuft * Math.min(pl.kette, BONUS.ketteMax));
+  let acc = FAHR.hangkraft * gefaelle - luft * pl.speed * pl.speed;
   acc -= (pl.grounded && !aufWeg ? FAHR.rollWiese : FAHR.rollWeg) * pl.speed;
   if (pl.grounded && !aufWeg) acc += Math.max(0, FAHR.wieseMin - pl.speed) * 1.2; // ganz stehen bleibt man nie
   if (pl.turboT > 0) acc += FAHR.turboSchub * Math.min(1, pl.turboT / 0.4);
@@ -781,6 +836,7 @@ function fahre(dt, steuerbar) {
       // Kunststück: einmal um die eigene Achse (mit Schwung zweimal), genau so lange, wie der Flug dauert
       pl.trick = Math.random() < 0.5 ? -1 : 1;
       pl.trickMal = pl.schwung ? 2 : 1;
+      pl.landeSchub = pl.schwung; // wer so abspringt, bekommt bei der Landung noch einen Schub
       pl.trickT = 0;
       pl.trickDauer = (pl.vhop + Math.sqrt(pl.vhop * pl.vhop + 2 * schwerkraft * pl.hop)) / schwerkraft;
       pl.rampe = null;
@@ -816,11 +872,14 @@ function fahre(dt, steuerbar) {
       pl.grounded = true;
       ton.sfx.landung();
       partikel.burst(8, pl.x, pl.y + 0.15, pl.z, 3, 1.5, { colors: aufWeg ? STAUB.weg : STAUB.abseits, size: 0.14, life: 0.45, g: 3 });
+      if (pl.landeSchub && steuerbar && BONUS.an && aufWeg) belohne('Super-Landung!', BONUS.landeSchub, BONUS.landeStoss);
+      pl.landeSchub = false;
     }
   }
 
   // Hindernisse
   let vorbei = false;
+  let knapp = ''; // 'knapp' = haarscharf daneben vorbei, 'drueber' = darüber hinweggesprungen
   for (const o of hind.list) {
     if (!o.active || Math.abs(o.d - d) > 8 || o.typ === 'rampe') continue;
     if (o.typ === 'turbo') {
@@ -873,7 +932,14 @@ function fahre(dt, steuerbar) {
       }
       continue;
     }
-    if (o.d > dVor && o.d <= d && Math.abs(pl.x - o.x) < 3.2) vorbei = true; // gerade daran vorbei
+    if (o.d > dVor && o.d <= d) {
+      // gerade daran vorbei – wie viel Luft war dazwischen?
+      if (Math.abs(pl.x - o.x) < 3.2) vorbei = true;
+      let frei = 1e9;
+      for (const c of o.circles) frei = Math.min(frei, Math.abs(pl.x - c.x) - c.r - FAHR.radius);
+      if (frei <= 0 && pl.hop > o.h) knapp = 'drueber';
+      else if (frei > 0 && frei < BONUS.knapp) knapp = 'knapp';
+    }
     if (pl.hop > o.h) continue;
     for (const c of o.circles) {
       const dx = pl.x - c.x;
@@ -884,6 +950,12 @@ function fahre(dt, steuerbar) {
         break;
       }
     }
+  }
+
+  // Knapp vorbei oder drüber weg: Das gibt einen kleinen Schub – außer man hat gerade erst angerempelt
+  if (knapp && steuerbar && BONUS.an && pl.invuln <= 0 && pl.speed > 10) {
+    if (knapp === 'knapp') belohne('Knapp!', BONUS.knappSchub, BONUS.knappStoss, true);
+    else belohne('Drüber!', BONUS.drueberSchub, BONUS.drueberStoss, true);
   }
 
   // Was nah vorbeizieht, rauscht: Hindernisse, an denen man vorbeikommt, und die Wimpelketten über dem Weg
@@ -910,6 +982,7 @@ function fahre(dt, steuerbar) {
         pl.x = b.x + (dx / dist) * rr;
         pl.z = b.z + (dz / dist) * rr;
         if (pl.speed > 4 && pl.baumT <= 0) {
+          pl.kette = 0;
           pl.bumpT = 1;
           wackeln = 0.4;
           ton.sfx.rempler('baum');
@@ -986,7 +1059,8 @@ function fahre(dt, steuerbar) {
   pl.baumT -= dt;
   pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
 
-  ton.rollen(pl.speed, aufWeg, pl.grounded, clamp(pl.turboT / 0.5, 0, 1));
+  // im Windschatten heult der Fahrtwind immer höher, bis der Schub zündet
+  ton.rollen(pl.speed, aufWeg, pl.grounded, Math.max(clamp(pl.turboT / 0.5, 0, 1), (pl.sogT / BONUS.sogLaden) * 0.8));
   if (steuerbar && d >= LEN) imZiel();
 }
 
@@ -997,11 +1071,26 @@ function driftEnde(belohnt) {
   pl.driftStufe = 0;
   if (!belohnt) pl.driftAus = DRIFT.pause;
   if (!stufe) return;
-  pl.turboT = Math.max(pl.turboT, DRIFT.schub[stufe]);
-  pl.speed += DRIFT.stoss[stufe];
-  ton.sfx.turbo();
-  rufe(stufe > 1 ? 'Super-Drift!' : 'Drift!');
-  partikel.burst(10 + stufe * 6, pl.x, pl.y + 0.3, pl.z, 4, 3, { colors: DRIFT.funken[stufe], size: 0.13, life: 0.5, g: 6 });
+  belohne(stufe > 1 ? 'Super-Drift!' : 'Drift!', DRIFT.schub[stufe], DRIFT.stoss[stufe], false, DRIFT.funken[stufe], 10 + stufe * 6);
+}
+
+/**
+ * Schub als Belohnung: kurz Turbo und sofort etwas Tempo. Kommt der nächste, bevor die Kette reißt, zählt sie
+ * eins weiter (das steht dann hinter dem Zuruf: „Knapp! ×3“). klein = nur ein Zischen statt der Düse.
+ */
+function belohne(text, schub, stoss, klein = false, farben = [0xfff27a, 0xffc93c, 0xffffff], funken = klein ? 6 : 14) {
+  zaehler[text] = (zaehler[text] || 0) + 1;
+  zaehler.kette = Math.max(zaehler.kette || 0, pl.kette + 1);
+  pl.turboT = Math.max(pl.turboT, schub);
+  pl.speed += stoss;
+  if (BONUS.an) {
+    pl.kette = pl.kette + 1;
+    pl.ketteT = BONUS.ketteZeit;
+  }
+  if (klein) ton.sfx.knapp(Math.min(pl.kette, 8));
+  else ton.sfx.turbo();
+  rufe(pl.kette > 1 ? `${text} ×${pl.kette}` : text);
+  partikel.burst(funken, pl.x, pl.y + pl.hop + 0.3, pl.z, 4, 3, { colors: farben, size: klein ? 0.1 : 0.13, life: 0.5, g: 6 });
 }
 
 /** Über die Kante: Das Auto fällt in den Abgrund. */
@@ -1019,7 +1108,7 @@ function sturzBeginn(d, f, perp, dirX, dirZ) {
     // die Kamera schwebt über die Kante hinaus und schaut hinunter
     kamera: new THREE.Vector3(pl.x - dirX * 5 + seite * f.n * 1.5, pl.y + 6.5, pl.z - dirZ * 5 + seite * f.s * f.n * 1.5),
   };
-  Object.assign(pl, { hop: 0, vhop: 0, grounded: false, rampe: null, trick: 0, schlingerT: 0, turboT: 0, bumpT: 1, drift: 0 });
+  Object.assign(pl, { hop: 0, vhop: 0, grounded: false, rampe: null, trick: 0, schlingerT: 0, turboT: 0, bumpT: 1, drift: 0, kette: 0, sogT: 0, landeSchub: false });
   stuerze++;
   retterWeg = 0;
   ton.sfx.fall();
@@ -1096,6 +1185,7 @@ function rempeln(o, dirX, dirZ) {
   pl.bumpT = 1;
   pl.invuln = 1.2;
   pl.drift = 0;
+  pl.kette = 0; // ein Rempler – und der ganze Schwung ist dahin
   rempler++;
   wackeln = 0.55;
   ton.sfx.rempler(o.kind);
@@ -1139,7 +1229,7 @@ function kamera(dt) {
   let zittern = 0;
   versatzZiel.set(0, 0);
   // Setzt der Schub ein, gibt es einen Ruck: Das Auto schießt nach vorn, die Kamera kommt erst danach hinterher
-  if (pl.turboT > turboVor + 0.2) camRuck = 1;
+  if (pl.turboT > turboVor + 0.2) camRuck = Math.max(camRuck, clamp((pl.turboT - turboVor) / 0.9, 0.35, 1)); // ein kleiner Schub ruckt nur wenig
   turboVor = pl.turboT;
   camRuck = damp(camRuck, 0, 2.6, dt);
   if (state === 'menu') {
@@ -1252,6 +1342,14 @@ function schritt(dt) {
 
   if (state === 'countdown') {
     cd -= dt;
+    // Raketenstart: kurz vor „Los!“ die Sprungtaste drücken. Wer zu früh drückt, hat ihn verspielt.
+    if (input.jumpBuf > 0 && !rakete && BONUS.an && !AUTO) {
+      if (cd <= 0.1 + BONUS.raketeFenster) rakete = 'ja';
+      else if (cd <= 0.1 + BONUS.raketeZuFrueh) {
+        rakete = 'frueh';
+        rufe('Zu früh!');
+      }
+    }
     input.jumpBuf = 0;
     const txt = cd > 2.2 ? '' : cd > 1.5 ? '3' : cd > 0.8 ? '2' : cd > 0.1 ? '1' : 'Los!';
     if (txt !== cdText) {
@@ -1268,6 +1366,7 @@ function schritt(dt) {
       // Ein kräftiger Schubs mit den Füßen – ab dann rollt es von allein
       pl.speed = FAHR.anschub;
       pl.schubT = 1.1;
+      if (rakete === 'ja') belohne('Raketenstart!', BONUS.raketeSchub, BONUS.raketeTempo);
       ton.musik(true, level.thema.musik);
     }
   } else if (state === 'run') {
@@ -1299,8 +1398,11 @@ function schritt(dt) {
         const dv = gegner.stoss(pl, g, state === 'run' ? 0.35 : 0, dt);
         // wer an einem anderen vorbeizieht (oder überholt wird), hört es rauschen
         const vorn = g.d > spieler.d;
-        if (g.vorn !== undefined && vorn !== g.vorn && state === 'run' && Math.abs(g.speed - pl.speed) > 2.5 && Math.abs(g.lat - spieler.lat) < 3.5)
+        if (g.vorn !== undefined && vorn !== g.vorn && state === 'run' && Math.abs(g.speed - pl.speed) > 2.5 && Math.abs(g.lat - spieler.lat) < 3.5) {
           ton.sfx.vorbei(0.8);
+          // haarscharf überholt, ohne sich zu berühren: auch das gibt den kleinen Schub
+          if (!vorn && BONUS.an && Math.abs(g.lat - spieler.lat) < 1.9 && stupsT <= 0) belohne('Knapp!', BONUS.knappSchub, BONUS.knappStoss, true);
+        }
         g.vorn = vorn;
         if (dv > 2 && stupsT <= 0 && state === 'run') {
           stupsT = 0.6;
@@ -1426,7 +1528,7 @@ function schritt(dt) {
   }
 
   // Fahrtwind: ab mittlerem Tempo ziehen helle Fäden vorbei, beim Schub besonders viele
-  const schub = clamp(pl.turboT / 0.5, 0, 1);
+  const schub = Math.max(clamp(pl.turboT / 0.5, 0, 1), pl.sogT / BONUS.sogLaden); // im Windschatten verdichten sich die Fäden
   const fahrt = (state === 'run' || state === 'finish') && !pl.sturz;
   wind.update(dt, pl, fahrt ? clamp((pl.speed - WIND.ab) / (WIND.voll - WIND.ab), 0, 1) * (1 - 0.4 * schub) + 0.4 * schub : 0, schub);
 
@@ -1438,6 +1540,7 @@ function schritt(dt) {
 let gezeigteSterne = -1;
 let gezeigteLinien = -1;
 let gezeigterWisch = 0;
+let gezeigteKette = 0;
 let gezeigteSchilde = -1;
 let gezeigterPlatz = -1;
 
@@ -1526,6 +1629,19 @@ function anzeige() {
   $('zeit').textContent = fmtZeit(zeit);
   $('tempo').textContent = Math.round(pl.speed * 2.2);
   $('tempo').parentElement.classList.toggle('turbo', pl.turboT > 0);
+  const kette = state === 'run' && pl.kette > 1 ? pl.kette : 0;
+  if (kette !== gezeigteKette) {
+    const el = $('kette');
+    el.parentElement.hidden = !kette;
+    if (kette) {
+      el.textContent = '×' + kette;
+      el.parentElement.classList.toggle('voll', kette >= BONUS.ketteMax);
+      el.parentElement.classList.remove('hops');
+      void el.offsetWidth;
+      el.parentElement.classList.add('hops');
+    }
+    gezeigteKette = kette;
+  }
   // Beim Ruck des Schubs verwischt der Bildrand (am Handy nicht – das kostet dort zu viel Rechenzeit)
   const wisch = !TOUCH && state === 'run' ? Math.round(clamp(camRuck * 1.6, 0, 1) * 10) / 10 : 0;
   if (wisch !== gezeigterWisch) {
@@ -1597,4 +1713,7 @@ window.__spiel = {
     renderer.render(scene, camera);
   }, get state() { return state; }, get zeit() { return zeit; },
   get stand() { return { zeit, sterne, rempler, stuerze, von: hind.stars.length, schild: pl.schild }; },
+  zaehler, // wie oft es welchen Schub gab – nur zum Testen
+  starte,
+  get cd() { return cd; },
 };

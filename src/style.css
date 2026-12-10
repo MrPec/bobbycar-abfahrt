@@ -94,6 +94,15 @@ body {
   min-width: 0;
 }
 
+.pille.kette {
+  background: #ffd0a8;
+  min-width: 0;
+}
+
+.pille.kette.voll {
+  background: #ff9d5c;
+}
+
 .pille[hidden] {
   display: none;
 }

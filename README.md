@@ -58,6 +58,16 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
   lädt nichts, und wer dabei an die Leitplanke gerät oder anrempelt, verliert den Schub.
 - Nach einer Schanze dreht man sich in der Luft einmal um sich selbst. Wer **auf der Schanze selbst abspringt**,
   fliegt noch höher und weiter hinaus („Super-Sprung!“) und dreht sich zweimal.
+- **Schub für mutiges Fahren** – jeder davon zündet kurz den Turbo:
+  - **Knapp!** – haarscharf an einem Hindernis vorbei oder an einem Mitfahrer, ohne anzurempeln
+  - **Drüber!** – über ein Hindernis hinweggesprungen
+  - **Windschatten!** – gut eine Sekunde dicht hinter einem Mitfahrer bleiben: Dort bremst die Luft weniger, der
+    Fahrtwind heult immer höher, und dann zündet der Schub
+  - **Super-Landung!** – nach einem Super-Sprung wieder auf dem Weg aufsetzen
+  - **Raketenstart!** – beim Countdown kurz vor „Los!“ die Sprungtaste drücken (wer zu früh drückt, hat ihn verspielt)
+- **Schwung-Kette**: Kommt der nächste Schub innerhalb von vier Sekunden (auch der vom Driften), zählt die Kette
+  weiter – 🔥 ×2, ×3 … Solange sie hält, liegt das Höchsttempo höher, bei fünf Gliedern gut 8 %. Ein Rempler,
+  ein Sturz oder ein Ausflug auf die Wiese, und sie ist weg.
 - **Tempo zum Spüren**: Am Wegrand huschen blau-weiße Pfosten vorbei, über dem Weg hängen Wimpelketten, und ab
   mittlerem Tempo ziehen helle Windfäden durchs Bild. Der Fahrtwind rauscht mit dem Tempo lauter, und wer knapp an
   einem Hindernis oder einem Mitfahrer vorbeikommt, hört es vorbeizischen. Die Kamera legt sich in die Kurve, sackt
@@ -117,7 +127,7 @@ Webspace kopieren lässt.
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`, die für die Kamera in `KAMERA`. |
+| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`, die für den Schub in `BONUS`, die für die Kamera in `KAMERA`. |
 | `src/gegner.js` | Die Mitfahrer beim Wettrennen. Wie schnell sie sind und wie oft sie patzen, steht oben in `STILE`; `GUMMI` hält das Feld beisammen. |
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand, Steilstück und Serpentinen. |
@@ -177,6 +187,7 @@ gezeichnet: bei Hindernissen als Eintrag in `GLUT`, bei Bauten über die Option 
 - `?auto&ff=30`: zusätzlich 30 Sekunden vorspulen.
 - `?level=schnee` (oder `wiese`, `wueste`, `tropen`, `mond`, `riff`, `nacht`, `pass`): gleich in diesem Level starten.
 - `?figur=alex` (oder `daniela`, `max`, `benni`): diese Figur ist ausgewählt.
+- `?ohnebonus`: ohne den Schub für mutiges Fahren und ohne Schwung-Kette – so fährt der Selbstfahrer exakt wie früher.
 - `?solo`: ohne Gegner fahren. `?saat=7` lost ihre Fahrstile immer gleich aus, `?ohnegummi` schaltet das Gummiband ab.
 
 ### Tempo-Gefühl abstimmen
@@ -186,6 +197,11 @@ Wie schnell sich die Fahrt anfühlt, hängt an vielen kleinen Dingen, die sich e
 hohem Tempo – jeder Wert auf 0 schaltet seinen Teil ab), `WIND` in `src/wind.js`, `WEGRAND` in `src/welt.js`
 und die Lautstärke des Fahrtwinds in `rollen()` in `src/ton.js`. Der verwischte Bildrand beim Schub (`#wisch`
 in `src/style.css`) ist am Handy abgeschaltet, weil er dort Rechenzeit kostet.
+
+### Schub abstimmen
+
+Alle Werte stehen in `BONUS` in `src/main.js`: wie knapp „knapp“ ist, wie lange und wie stark jeder Schub schiebt,
+wie weit der Windschatten reicht, wie groß das Zeitfenster für den Raketenstart ist und wie viel die Kette bringt.
 
 ### Gegner abstimmen
 
@@ -200,7 +216,5 @@ der gemütliche mit der für zwei. Das Gummiband (`GUMMI`) bremst, wer der eigen
 - Serpentinen auch in anderen Welten (dafür müssten deren Strecken länger werden) und Pässe mit vier oder sechs Kehren
 - Rennen gegen den eigenen „Geist“ und zu viert online über einen kleinen Vermittlungsdienst
 - Gegner, die selbst driften und in den Abgrund fallen können
-- Schub für riskantes Fahren: Windschatten hinter einem Mitfahrer, knapp an einem Hindernis vorbei, Lande-Schub nach
-  dem Super-Sprung, Raketenstart beim Countdown – und eine Kette daraus, die das Höchsttempo hebt
 - Steilkurven in den Kehren, Abkürzungen und Gabelungen
 - Verschiedene Rutschautos und Mützen zum Freischalten

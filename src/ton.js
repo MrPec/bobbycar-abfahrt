@@ -231,6 +231,11 @@ export const sfx = {
   stups: () => ton(210, 110, 0.12, { type: 'square', vol: 0.12 }), // zwei Autos berühren sich
   vorbei: (stark = 1) => wusch(0.3 * stark, 500, 2000, 0.3), // knapp an einem Hindernis oder einem anderen Fahrer vorbei
   tor: () => wusch(0.26, 220, 760, 0.42), // unter einer Wimpelkette hindurch
+  // kleiner Schub fürs knappe Vorbeifahren: ein Zischen und ein heller Ton, der mit der Kette höher klettert
+  knapp: (n = 1) => {
+    wusch(0.22, 900, 3200, 0.22);
+    ton(660 * Math.pow(2, (n - 1) / 12), 990 * Math.pow(2, (n - 1) / 12), 0.12, { type: 'triangle', vol: 0.13 });
+  },
   piep: (hoch) => ton(hoch ? 1040 : 520, 0, hoch ? 0.5 : 0.22, { type: 'triangle', vol: 0.25 }),
   fanfare: () => {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => ton(f, 0, i === 5 ? 0.7 : 0.18, { type: 'triangle', vol: 0.22, delay: i * 0.14 }));
