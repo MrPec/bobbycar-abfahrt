@@ -41,6 +41,7 @@ const FAHR = {
   lenken: 1.7, // Drehrate beim Lenken (rad/s)
   ausrichten: 2.2, // wie schnell sich das Auto ohne Lenken wieder am Weg ausrichtet
   sprung: 7.8, // Absprunggeschwindigkeit
+  schanzenSchwung: 1.2, // wer auf der Schanze selbst abspringt, fliegt mit so viel mehr Schwung hinaus (das ist fast die anderthalbfache Höhe)
   schwerkraft: 21,
   anschub: 7, // mit so viel Tempo geht es bei „Los!“ über die Startlinie
   turboDauer: 1.4, // Sekunden Schub nach einem Turbo-Pfeil
@@ -252,7 +253,7 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
-    sturz: null, wandT: 0, ab: null, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
+    sturz: null, wandT: 0, ab: null, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
   });
   gegner.leer();
   retterWeg = 0;
@@ -751,24 +752,33 @@ function fahre(dt, steuerbar) {
     if (rf) {
       pl.hop = rf.h;
       pl.rampe = rf;
+      // Auf der Schanze abspringen: Der Sprung kommt obendrauf – an der Kante geht es dann noch höher hinaus
+      if (sprung && !pl.schwung) {
+        pl.schwung = true;
+        input.jumpBuf = 0;
+        ton.sfx.sprung();
+      }
     } else if (pl.rampe && pl.rampe.p > 0.55) {
       pl.grounded = false; // über die Kante der Schanze hinaus
-      pl.vhop = absprung(pl.speed);
-      // Kunststück: einmal um die eigene Achse, genau so lange, wie der Flug dauert
+      pl.vhop = absprung(pl.speed) * (pl.schwung ? FAHR.schanzenSchwung : 1);
+      // Kunststück: einmal um die eigene Achse (mit Schwung zweimal), genau so lange, wie der Flug dauert
       pl.trick = Math.random() < 0.5 ? -1 : 1;
+      pl.trickMal = pl.schwung ? 2 : 1;
       pl.trickT = 0;
       pl.trickDauer = (pl.vhop + Math.sqrt(pl.vhop * pl.vhop + 2 * schwerkraft * pl.hop)) / schwerkraft;
       pl.rampe = null;
       ton.sfx.schanze();
       if (steuerbar) {
         ton.sfx.juhu();
-        rufe('Juhuu!');
+        rufe(pl.schwung ? 'Super-Sprung!' : 'Juhuu!');
       }
+      pl.schwung = false;
     } else {
       pl.hop = 0;
       pl.rampe = null;
+      pl.schwung = false;
     }
-    if (pl.grounded && sprung) {
+    if (pl.grounded && sprung && !pl.rampe) {
       pl.grounded = false;
       pl.vhop = FAHR.sprung;
       pl.rampe = null;
@@ -1283,7 +1293,7 @@ function schritt(dt) {
   r.rotation.y = -pl.heading + Math.sin(pl.schlingerT * FAHR.schlingerTakt + 1.2) * 0.55 * Math.min(1, pl.schlingerT / 0.4);
   r.rotation.y -= pl.driftSeite * DRIFT.quer * pl.driftEin; // im Drift steht das Auto quer
   // Kunststück nach der Schanze: eine ganze Drehung in der Luft
-  if (pl.trick) r.rotation.y += pl.trick * Math.PI * 2 * smoothstep(0.1, 0.9, pl.trickT / pl.trickDauer);
+  if (pl.trick) r.rotation.y += pl.trick * pl.trickMal * Math.PI * 2 * smoothstep(0.1, 0.9, pl.trickT / pl.trickDauer);
   let nick = -Math.atan(slopeAt(d) * Math.cos(pl.heading));
   if (!pl.grounded) nick += clamp(pl.vhop * 0.035, -0.25, 0.35);
   else if (pl.rampe) nick += Math.atan(RAMPE.h / RAMPE.l);

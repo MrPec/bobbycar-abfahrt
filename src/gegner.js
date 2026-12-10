@@ -171,7 +171,7 @@ export function baueGegner({ FAHR, absprung, partikel, sfx }) {
         g.hop = 0;
         g.rampe = null;
       }
-      if (g.grounded && sprung) {
+      if (g.grounded && sprung && !g.rampe) {
         g.grounded = false;
         g.vhop = FAHR.sprung;
         g.rampe = null;

@@ -56,7 +56,8 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
   Innenlinie, ohne Lenken trägt es einen langsam nach außen, mit Gegenlenken schnell. In der Kurve lädt sich
   dabei ein Schub auf – erst sprühen blaue, dann orange Funken –, den man beim Loslassen bekommt. Geradeaus
   lädt nichts, und wer dabei an die Leitplanke gerät oder anrempelt, verliert den Schub.
-- Nach einer Schanze dreht man sich in der Luft einmal um sich selbst.
+- Nach einer Schanze dreht man sich in der Luft einmal um sich selbst. Wer **auf der Schanze selbst abspringt**,
+  fliegt noch höher und weiter hinaus („Super-Sprung!“) und dreht sich zweimal.
 - In jedem Level führt eine **Holzbrücke** über eine Schlucht mit Bach (im Winter zugefroren).
   Das Geländer hält einen auf der Brücke; wer neben dem Weg ankommt, muss unten durchs Wasser.
 - Jedes Level hat **besondere Abschnitte**; ein orangefarbenes Schild kündigt sie an:
