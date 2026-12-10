@@ -5,7 +5,7 @@ let master = null;
 let muted = false;
 let roll = null;
 let wind = null;
-let weiss = null; // zwei Sekunden Rauschen – für den Fahrtwind und alles, was vorbeirauscht
+let rosa = null; // vier Sekunden Rauschen – für den Fahrtwind und alles, was vorbeirauscht
 let musikTimer = null;
 
 /** Muss nach einem Klick oder Tastendruck aufgerufen werden, sonst bleibt der Browser stumm. */
@@ -43,22 +43,109 @@ export function start() {
   src.start();
   roll = { filt, g };
 
-  // Fahrtwind: helles Rauschen, das mit dem Tempo lauter und höher wird
-  weiss = ctx.createBuffer(1, len, ctx.sampleRate);
-  const w = weiss.getChannelData(0);
-  for (let i = 0; i < len; i++) w[i] = Math.random() * 2 - 1;
-  const ws = ctx.createBufferSource();
-  ws.buffer = weiss;
-  ws.loop = true;
-  const wf = ctx.createBiquadFilter();
-  wf.type = 'bandpass';
-  wf.frequency.value = 500;
-  wf.Q.value = 0.6;
-  const wg = ctx.createGain();
-  wg.gain.value = 0;
-  ws.connect(wf).connect(wg).connect(master);
-  ws.start();
-  wind = { filt: wf, g: wg };
+  rosa = rosaRauschen(ctx, 4);
+  wind = baueWind(ctx, master, rosa);
+}
+
+/**
+ * Rosa Rauschen: tiefe Töne kräftig, hohe leise – klingt nach Luft statt nach Fernseher ohne Sender.
+ * Anfang und Ende sind ineinander geblendet, damit die Schleife nicht knackt.
+ */
+export function rosaRauschen(c, sek) {
+  const n = Math.floor(c.sampleRate * sek);
+  const blende = Math.floor(c.sampleRate * 0.25);
+  const roh = new Float32Array(n + blende);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let summe = 0;
+  for (let i = 0; i < roh.length; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.99765 * b0 + w * 0.099046;
+    b1 = 0.963 * b1 + w * 0.2965164;
+    b2 = 0.57 * b2 + w * 1.0526913;
+    roh[i] = b0 + b1 + b2 + w * 0.1848;
+    summe += roh[i] * roh[i];
+  }
+  const mass = 0.3 / Math.sqrt(summe / roh.length);
+  const buf = c.createBuffer(1, n, c.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const u = i < blende ? i / blende : 1;
+    ch[i] = (roh[i] * u + (i < blende ? roh[n + i] * (1 - u) : 0)) * mass;
+  }
+  return buf;
+}
+
+// Fahrtwind zum Abstimmen: Lautstärke, Tonhöhen (Hz) und wie stark die Böen schwanken
+export const WIND_TON = {
+  laut: 0.3, // bei vollem Tempo
+  schubLaut: 0.1, // kommt im Turbo und im Windschatten dazu
+  brausen: [240, 22], // dumpfes Brausen: Grenze = [0] + Tempo × [1]
+  pfeifen: [320, 19], // hohles Pfeifen darüber
+  pfeifLaut: 1.6,
+  pfeifScharf: 5, // je höher, desto deutlicher der Pfeifton
+  schubHoch: 380, // so viel höher heult er im Schub
+  // Böen: [Schwingungen je Sekunde, Lautstärke ±, Tonhöhe ± in Hundertstel-Halbtönen]
+  boeen: [
+    [0.17, 0.14, 260],
+    [0.43, 0.09, -170],
+    [1.1, 0.05, 70],
+  ],
+};
+
+/**
+ * Fahrtwind: ein dumpfes Brausen und darüber ein hohles Pfeifen, beide schwanken langsam wie Böen.
+ * Gleichmäßiges helles Rauschen klingt nach Bildschirmschnee, erst das Schwanken macht daraus Wind.
+ */
+export function baueWind(c, ziel, puffer) {
+  const quelle = (tempo, ab) => {
+    const s = c.createBufferSource();
+    s.buffer = puffer;
+    s.loop = true;
+    s.playbackRate.value = tempo;
+    s.start(0, ab);
+    return s;
+  };
+  const brausen = c.createBiquadFilter();
+  brausen.type = 'lowpass';
+  brausen.Q.value = 1;
+  const pfeifen = c.createBiquadFilter();
+  pfeifen.type = 'bandpass';
+  pfeifen.Q.value = WIND_TON.pfeifScharf;
+  const pfeifLaut = c.createGain();
+  pfeifLaut.gain.value = WIND_TON.pfeifLaut;
+  const boe = c.createGain();
+  const g = c.createGain();
+  g.gain.value = 0;
+  quelle(1, 0).connect(brausen).connect(boe);
+  quelle(0.83, 1.7).connect(pfeifen).connect(pfeifLaut).connect(boe);
+  boe.connect(g).connect(ziel);
+  for (const [hz, laut, cent] of WIND_TON.boeen) {
+    const o = c.createOscillator();
+    o.frequency.value = hz;
+    const a = c.createGain();
+    a.gain.value = laut;
+    o.connect(a).connect(boe.gain);
+    const b = c.createGain();
+    b.gain.value = cent;
+    o.connect(b);
+    b.connect(pfeifen.detune);
+    const d = c.createGain();
+    d.gain.value = cent * 0.5;
+    o.connect(d);
+    d.connect(brausen.detune);
+    o.start();
+  }
+  return {
+    /** speed in m/s, schub 0 … 1, t = Zeitpunkt im Audio-Takt */
+    setze(speed, schub, t) {
+      const w = Math.min(1, Math.max(0, (speed - 6) / 30));
+      g.gain.setTargetAtTime(Math.pow(w, 1.6) * WIND_TON.laut + schub * WIND_TON.schubLaut * Math.min(1, speed / 10), t, 0.12);
+      brausen.frequency.setTargetAtTime(WIND_TON.brausen[0] + speed * WIND_TON.brausen[1] + schub * WIND_TON.schubHoch * 0.6, t, 0.12);
+      pfeifen.frequency.setTargetAtTime(WIND_TON.pfeifen[0] + speed * WIND_TON.pfeifen[1] + schub * WIND_TON.schubHoch, t, 0.12);
+    },
+  };
 }
 
 export function toggleMute() {
@@ -107,7 +194,7 @@ function wusch(vol, tief, hoch, dur) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
-  src.buffer = weiss;
+  src.buffer = rosa;
   src.loop = true;
   const f = ctx.createBiquadFilter();
   f.type = 'bandpass';
@@ -246,9 +333,7 @@ export const sfx = {
 export function rollen(speed, aufWeg, amBoden, schub = 0) {
   if (!roll) return;
   const t = ctx.currentTime;
-  const w = Math.min(1, Math.max(0, (speed - 6) / 30));
-  wind.g.gain.setTargetAtTime(Math.pow(w, 1.7) * 0.2 + schub * 0.07 * Math.min(1, speed / 10), t, 0.12);
-  wind.filt.frequency.setTargetAtTime(420 + speed * 36 + schub * 500, t, 0.12);
+  wind.setze(speed, schub, t);
   const v = amBoden ? Math.min(1, speed / 28) : 0;
   roll.g.gain.setTargetAtTime(v * (aufWeg ? 0.3 : 0.2), t, 0.08);
   roll.filt.frequency.setTargetAtTime((aufWeg ? 260 : 130) + speed * (aufWeg ? 26 : 8), t, 0.1);

@@ -69,7 +69,7 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
   weiter – 🔥 ×2, ×3 … Solange sie hält, liegt das Höchsttempo höher, bei fünf Gliedern gut 8 %. Ein Rempler,
   ein Sturz oder ein Ausflug auf die Wiese, und sie ist weg.
 - **Tempo zum Spüren**: Am Wegrand huschen blau-weiße Pfosten vorbei, über dem Weg hängen Wimpelketten, und ab
-  mittlerem Tempo ziehen helle Windfäden durchs Bild. Der Fahrtwind rauscht mit dem Tempo lauter, und wer knapp an
+  mittlerem Tempo ziehen helle Windfäden durchs Bild. Der Fahrtwind braust und pfeift mit dem Tempo lauter, und wer knapp an
   einem Hindernis oder einem Mitfahrer vorbeikommt, hört es vorbeizischen. Die Kamera legt sich in die Kurve, sackt
   bei der Landung nach und fällt beim Turbo kurz zurück, während hinten eine Flamme herausschlägt. An den Regeln
   ändert das alles nichts: Pfosten und Masten sind nur Kulisse, man fährt durch sie hindurch.
@@ -195,7 +195,8 @@ gezeichnet: bei Hindernissen als Eintrag in `GLUT`, bei Bauten über die Option 
 Wie schnell sich die Fahrt anfühlt, hängt an vielen kleinen Dingen, die sich einzeln verstellen lassen:
 `KAMERA` in `src/main.js` (Neigung in der Kurve, Ruck beim Schub, Nachfedern bei der Landung, Zittern bei
 hohem Tempo – jeder Wert auf 0 schaltet seinen Teil ab), `WIND` in `src/wind.js`, `WEGRAND` in `src/welt.js`
-und die Lautstärke des Fahrtwinds in `rollen()` in `src/ton.js`. Der verwischte Bildrand beim Schub (`#wisch`
+und der Klang des Fahrtwinds in `WIND_TON` in `src/ton.js` (Lautstärke, Tonhöhe, wie deutlich er pfeift und
+wie stark die Böen schwanken). Der verwischte Bildrand beim Schub (`#wisch`
 in `src/style.css`) ist am Handy abgeschaltet, weil er dort Rechenzeit kostet.
 
 ### Schub abstimmen
