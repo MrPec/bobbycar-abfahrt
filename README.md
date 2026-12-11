@@ -51,7 +51,10 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
 - Auch über Lachen auf dem Weg kann man springen. Fährt man hindurch, bremst **Wasser**
   ein wenig, **Matsch** kräftig – und auf **Öl** schlingert das Auto und lässt sich kaum lenken.
 - **Turbo-Pfeile** auf dem Weg geben für einen Moment kräftig Schub.
-- **Driften**: Wer nach dem Sprung die Taste gedrückt hält (auf dem Handy: den Finger liegen lässt) und lenkt,
+- **Ducken und Bremsen** (an der Tastatur): Mit `↑` duckt sich die Figur über das Lenkrad. Dann zieht der Hang
+  stärker und die Luft bremst weniger – gut 10 % mehr Höchsttempo –, aber die Lenkung wird um ein Drittel träger.
+  Mit `↓` richtet sie sich auf, stemmt die Füße auf den Boden und bremst.
+- **Driften**: Wer `Strg` hält (auf dem Handy: nach dem Sprung den Finger liegen lässt) und lenkt,
   rutscht mit dem Heck herum. Das Auto nimmt die Kurve dann von selbst mit: Mit Lenken zieht es auf die
   Innenlinie, ohne Lenken trägt es einen langsam nach außen, mit Gegenlenken schnell. In der Kurve lädt sich
   dabei ein Schub auf – erst sprühen blaue, dann orange Funken –, den man beim Loslassen bekommt. Geradeaus
@@ -64,7 +67,7 @@ Es gibt acht Level, wählbar auf dem Startbildschirm – von Level zu Level wird
   - **Windschatten!** – gut eine Sekunde dicht hinter einem Mitfahrer bleiben: Dort bremst die Luft weniger, der
     Fahrtwind heult immer höher, und dann zündet der Schub
   - **Super-Landung!** – nach einem Super-Sprung wieder auf dem Weg aufsetzen
-  - **Raketenstart!** – beim Countdown kurz vor „Los!“ die Sprungtaste drücken (wer zu früh drückt, hat ihn verspielt)
+  - **Raketenstart!** – beim Countdown kurz vor „Los!“ die Leertaste drücken (wer zu früh drückt, hat ihn verspielt)
 - **Schwung-Kette**: Kommt der nächste Schub innerhalb von vier Sekunden (auch der vom Driften), zählt die Kette
   weiter – 🔥 ×2, ×3 … Solange sie hält, liegt das Höchsttempo höher, bei fünf Gliedern gut 8 %. Ein Rempler,
   ein Sturz oder ein Ausflug auf die Wiese, und sie ist weg.
@@ -107,7 +110,10 @@ Webspace kopieren lässt.
 | Taste | Wirkung |
 | --- | --- |
 | `←` `→` oder `A` `D` | lenken |
-| `Leertaste`, `↑` oder `W` | springen (auch: Spiel starten) – gedrückt halten und lenken: driften |
+| `↑` oder `W` | ducken: schneller, aber träger in der Lenkung |
+| `↓` oder `S` | aufrichten und bremsen |
+| `Leertaste` | springen (auch: Spiel starten) |
+| `Strg` (oder linke `Umschalt`-Taste) | halten und lenken: driften. Wer mit `W` `A` `S` `D` fährt, nimmt die Umschalt-Taste – `Strg`+`W` schließt sonst das Browserfenster. |
 | `G` | im Startbildschirm das Wettrennen an- oder ausschalten |
 | `1` bis `8` | im Startbildschirm das Level wählen |
 | `P` oder `Esc` | Pause |
@@ -127,7 +133,7 @@ Webspace kopieren lässt.
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Driften in `DRIFT`, die für den Schub in `BONUS`, die für die Kamera in `KAMERA`. |
+| `src/main.js` | Spielablauf, Fahrphysik, Kamera, Anzeige. Die Werte fürs Fahrgefühl stehen oben in `FAHR`, die fürs Ducken und Bremsen in `HALTUNG`, die fürs Driften in `DRIFT`, die für den Schub in `BONUS`, die für die Kamera in `KAMERA`. |
 | `src/gegner.js` | Die Mitfahrer beim Wettrennen. Wie schnell sie sind und wie oft sie patzen, steht oben in `STILE`; `GUMMI` hält das Feld beisammen. |
 | `src/level.js` | Die Level: Verlauf der Strecke, Farben der Welt, welche Hindernisse wie oft vorkommen, Wertung. |
 | `src/bahn.js` | Die Strecke als Formeln: Verlauf des Wegs, Gefälle, Bodenhöhe – samt Abgrund, Felswand, Steilstück und Serpentinen. |

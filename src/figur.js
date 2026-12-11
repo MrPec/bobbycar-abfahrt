@@ -573,6 +573,7 @@ export function buildFigur(def) {
   const _z = new THREE.Vector3();
   const _z2 = new THREE.Vector3();
   const _pol = new THREE.Vector3();
+  const _z3 = new THREE.Vector3();
   let spin = 0;
   let armHoch = 0;
   let neigung = 0;
@@ -609,13 +610,16 @@ export function buildFigur(def) {
     neigung = damp(neigung, s.steer, 8, dt);
     const wackel = s.bumpT > 0 ? Math.sin(s.t * 28) * s.bumpT : 0;
 
-    person.position.set(def.sitz[0], def.sitz[1], def.sitz[2]);
-    person.rotation.set(-tempo * 0.08 - def.vorlehnen + armHoch * 0.14, 0, -neigung * 0.28 + wackel * 0.25);
+    // Geduckt liegt die Figur flach über dem Lenkrad, beim Bremsen lehnt sie sich zurück
+    const duck = (s.duck || 0) * (1 - armHoch);
+    const brems = s.brems || 0;
+    person.position.set(def.sitz[0], def.sitz[1] - duck * 0.05, def.sitz[2]);
+    person.rotation.set(-tempo * 0.08 - def.vorlehnen + armHoch * 0.14 - duck * 0.55 + brems * 0.28, 0, -neigung * 0.28 + wackel * 0.25);
     rumpf.rotation.set(0, 0, 0);
     rumpf.scale.y = 1;
     kopf.rotation.y = -neigung * 0.35;
     kopf.rotation.z = -neigung * 0.12 + wackel * 0.3;
-    kopf.rotation.x = def.vorlehnen * 0.8 - armHoch * 0.15;
+    kopf.rotation.x = def.vorlehnen * 0.8 - armHoch * 0.15 + duck * 0.4 - brems * 0.2;
     kopf.position.y = KOPF_Y + (s.grounded ? Math.sin(s.t * 31) * 0.006 * tempo : 0);
 
     // Hände am Lenkrad – in der Luft und im Ziel: Arme hoch!
@@ -638,9 +642,10 @@ export function buildFigur(def) {
       const ph = beinPhase + (B.seite > 0 ? 0 : Math.PI);
       _z.set(B.seite * def.fuss[0], def.fuss[1] + armHoch * 0.06, def.fuss[2]);
       _z2.set(B.seite * 0.46, 0.09 + Math.max(0, Math.sin(ph)) * 0.14, 0.02 + Math.cos(ph) * 0.26);
-      _z.lerp(_z2, tritt).applyMatrix4(_m);
+      _z3.set(B.seite * 0.46, 0.08, -0.16); // beim Bremsen stemmen sich beide Füße neben dem Auto auf den Boden
+      _z.lerp(_z2, tritt).lerp(_z3, brems * (s.grounded ? 1 : 0)).applyMatrix4(_m);
       strecke(B, B.wurzel, _z, _pol.set(B.seite * 0.7, 1, -0.2));
-      B.ende.rotation.set(lerp(def.fussKipp, 0.15, tritt), -B.seite * 0.25, 0);
+      B.ende.rotation.set(lerp(def.fussKipp, 0.15, Math.max(tritt, brems)), -B.seite * 0.25, 0);
     }
 
     wimpel.rotation.y = Math.sin(s.t * 13) * 0.35 * (0.15 + tempo);

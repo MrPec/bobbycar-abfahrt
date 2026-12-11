@@ -53,7 +53,7 @@ const FAHR = {
   schildMax: 1, // Schild oder kein Schild – ansparen lässt er sich nicht (bis zu 3 Blasen wären vorbereitet)
 };
 
-// ---------- Driften: nach dem Sprung die Taste gedrückt halten und lenken ----------
+// ---------- Driften: Strg halten und lenken (am Handy: nach dem Sprung den Finger liegen lassen) ----------
 // Das Heck bricht aus, das Auto rutscht quer um die Kurve und nimmt sie dabei von selbst mit.
 // Wer lange genug driftet, bekommt beim Loslassen einen Schub.
 const DRIFT = {
@@ -106,6 +106,19 @@ const BONUS = {
 /** Mit so viel Schwung nach oben verlässt man die Schanze – je schneller, desto höher. */
 const absprung = (tempo) => clamp(tempo * 0.3 + 3, 6.5, 12.5);
 
+// ---------- Ducken und Aufrichten (nur an der Tastatur) ----------
+// Geduckt zieht der Hang stärker und die Luft bremst weniger – dafür lenkt das Auto träger.
+// Aufgerichtet stemmt Benni die Füße auf den Boden und bremst.
+const HALTUNG = {
+  wechsel: 7, // wie schnell er sich duckt und wieder aufrichtet
+  duckHang: 0.15, // geduckt: so viel mehr Zug vom Hang (beschleunigt schneller) …
+  duckLuft: 0.06, // … so viel weniger Luftwiderstand (zusammen gut 10 % mehr Höchsttempo) …
+  duckLenken: 0.35, // … und so viel weniger Lenkung
+  bremse: 10, // aufgerichtet: so stark bremsen die Füße (m/s²) …
+  bremsLuft: 1.0, // … und so viel mehr Luftwiderstand kommt dazu
+  bremsBis: 5, // langsamer als so bremst man sich nicht herunter (m/s)
+};
+
 // ---------- Kamera hinter Benni (Meter; „JeTempo“ kommt pro m/s Tempo dazu) ----------
 const KAMERA = {
   abstand: 5.4,
@@ -124,6 +137,9 @@ const KAMERA = {
   federDaempf: 12,
   zittern: 0.014, // Ausschlag bei vollem Tempo (Meter)
   zitternAb: 24, // ab diesem Tempo (m/s) beginnt es
+  ducken: 0.22, // geduckt rückt sie so viel tiefer (Meter) …
+  duckFov: 3, // … und das Bild öffnet sich ein wenig (Grad)
+  bremsNah: 0.5, // beim Bremsen rückt sie so viel näher heran (Meter)
 };
 
 // ---------- Szene ----------
@@ -301,7 +317,7 @@ function reset() {
     x: startX(figur), z: REIHE.z, y: base(-REIHE.z), heading: 0, speed: 0, hop: 0, vhop: 0, grounded: true,
     steer: 0, bumpT: 0, invuln: 0, rampe: null, wieseT: 0, squash: 0, pfuetzeT: 0, baumT: 0, staubT: 0, schlingerT: 0,
     turboT: 0, schubT: 0, trick: 0, trickT: 0, trickDauer: 1, schild: 0, schildSterne: 0, imBach: false, plankeT: 0,
-    sturz: null, wandT: 0, wuschT: 0, ab: null, sog: false, sogT: 0, sogAus: 0, kette: 0, ketteT: 0, landeSchub: false, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0,
+    sturz: null, wandT: 0, wuschT: 0, ab: null, sog: false, sogT: 0, sogAus: 0, kette: 0, ketteT: 0, landeSchub: false, schwung: false, trickMal: 1, drift: 0, driftT: 0, driftStufe: 0, driftSeite: 1, driftEin: 0, driftAus: 0, quietschT: 0, duck: 0, brems: 0, bremsT: 0,
   });
   gegner.leer();
   retterWeg = 0;
@@ -628,7 +644,7 @@ function fahre(dt, steuerbar) {
   }
   input.jumpBuf = Math.max(0, input.jumpBuf - dt);
 
-  // Driften: Wer nach dem Sprung die Taste gedrückt hält und dabei lenkt, rutscht mit dem Heck herum
+  // Driften: Wer die Drift-Taste hält (am Handy: den Finger nach dem Sprung) und dabei lenkt, rutscht mit dem Heck herum
   const halten = steuerbar && !AUTO && input.halten;
   const kurve = kruemmung(d);
   if (pl.drift) {
@@ -638,9 +654,14 @@ function fahre(dt, steuerbar) {
     ton.sfx.drift();
   }
 
+  // Haltung: geduckt geht es schneller, aber die Lenkung wird träger; aufgerichtet wird gebremst
+  const selbst = steuerbar && !AUTO;
+  pl.duck = damp(pl.duck, selbst && input.ducken && !input.bremsen && !pl.drift && pl.schlingerT <= 0 ? 1 : 0, HALTUNG.wechsel, dt);
+  pl.brems = damp(pl.brems, selbst && input.bremsen ? 1 : 0, HALTUNG.wechsel, dt);
+
   // Lenken – in der Luft nur noch halb so stark
   pl.steer = damp(pl.steer, st, 10, dt);
-  const dreh = FAHR.lenken * (pl.grounded ? 1 : 0.5) * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1));
+  const dreh = FAHR.lenken * (pl.grounded ? 1 : 0.5) * (0.55 + 0.45 * clamp(pl.speed / 12, 0, 1)) * (1 - HALTUNG.duckLenken * pl.duck);
   let mit = 0; // Anteil der Kehre, den das Auto von selbst mitnimmt
   if (pl.drift) {
     // Im Drift pendelt sich das Auto auf eine Linie ein: Ohne Lenken trägt es einen langsam nach außen,
@@ -711,8 +732,9 @@ function fahre(dt, steuerbar) {
 
   // Tempo: der Hang zieht, Luft und Untergrund bremsen
   const gefaelle = slopeAt(d) * Math.cos(pl.heading);
-  const luft = FAHR.luft * (pl.sog ? BONUS.sogLuft : 1) * (1 - BONUS.ketteLuft * Math.min(pl.kette, BONUS.ketteMax));
-  let acc = FAHR.hangkraft * gefaelle - luft * pl.speed * pl.speed;
+  const luft = FAHR.luft * (pl.sog ? BONUS.sogLuft : 1) * (1 - BONUS.ketteLuft * Math.min(pl.kette, BONUS.ketteMax)) * (1 - HALTUNG.duckLuft * pl.duck + HALTUNG.bremsLuft * pl.brems);
+  let acc = FAHR.hangkraft * (gefaelle > 0 ? 1 + HALTUNG.duckHang * pl.duck : 1) * gefaelle - luft * pl.speed * pl.speed;
+  if (pl.grounded) acc -= HALTUNG.bremse * pl.brems * clamp((pl.speed - HALTUNG.bremsBis) / 3, 0, 1);
   acc -= (pl.grounded && !aufWeg ? FAHR.rollWiese : FAHR.rollWeg) * pl.speed;
   if (pl.grounded && !aufWeg) acc += Math.max(0, FAHR.wieseMin - pl.speed) * 1.2; // ganz stehen bleibt man nie
   if (pl.turboT > 0) acc += FAHR.turboSchub * Math.min(1, pl.turboT / 0.4);
@@ -1035,6 +1057,20 @@ function fahre(dt, steuerbar) {
         });
     }
   }
+  // Bremsen: Die Füße schleifen über den Boden und wirbeln Staub auf
+  if (pl.brems > 0.5 && pl.grounded && pl.speed > HALTUNG.bremsBis + 1) {
+    pl.bremsT -= dt;
+    if (pl.bremsT <= 0) {
+      pl.bremsT = 0.14;
+      ton.sfx.bremse();
+    }
+    const farben = aufWeg ? STAUB.weg : STAUB.abseits;
+    for (const seite of [-1, 1])
+      partikel.spawn(pl.x + Math.cos(pl.heading) * 0.46 * seite + dirX * 0.2, pl.y + 0.1, pl.z + Math.sin(pl.heading) * 0.46 * seite + dirZ * 0.2,
+        dirX * 3 + (Math.random() - 0.5) * 2, 0.6 + Math.random() * 1.2, dirZ * 3 + (Math.random() - 0.5) * 2, {
+          color: farben[Math.floor(Math.random() * farben.length)], size: 0.13, life: 0.4, g: 2,
+        });
+  }
   if (pl.grounded && pl.staubT <= 0 && pl.speed > 4) {
     pl.staubT = aufWeg ? 0.09 : 0.035;
     const hx = pl.x - dirX * 0.6 + (Math.random() - 0.5) * 0.8;
@@ -1060,7 +1096,7 @@ function fahre(dt, steuerbar) {
   pl.wieseT = pl.grounded && !aufWeg ? pl.wieseT + dt : 0;
 
   // im Windschatten heult der Fahrtwind immer höher, bis der Schub zündet
-  ton.rollen(pl.speed, aufWeg, pl.grounded, Math.max(clamp(pl.turboT / 0.5, 0, 1), (pl.sogT / BONUS.sogLaden) * 0.8));
+  ton.rollen(pl.speed, aufWeg, pl.grounded, Math.max(clamp(pl.turboT / 0.5, 0, 1), (pl.sogT / BONUS.sogLaden) * 0.8, pl.duck * 0.3));
   if (steuerbar && d >= LEN) imZiel();
 }
 
@@ -1274,8 +1310,8 @@ function kamera(dt) {
     // Je schneller, desto höher und weiter weg steht die Kamera – und desto weiter voraus schaut sie.
     // Das Tempo wird dafür geglättet, damit sie bei einem Rempler nicht ruckt.
     camTempo = damp(camTempo, pl.speed, 2, dt);
-    const dist = KAMERA.abstand + camTempo * KAMERA.abstandJeTempo + camRuck * KAMERA.ruck;
-    const hoch = KAMERA.hoehe + camTempo * KAMERA.hoeheJeTempo;
+    const dist = KAMERA.abstand + camTempo * KAMERA.abstandJeTempo + camRuck * KAMERA.ruck - pl.brems * KAMERA.bremsNah;
+    const hoch = KAMERA.hoehe + camTempo * KAMERA.hoeheJeTempo - pl.duck * KAMERA.ducken;
     const voraus = KAMERA.voraus + camTempo * KAMERA.vorausJeTempo;
     const tx = pl.x + bx * dist;
     const tz = pl.z + bz * dist;
@@ -1288,7 +1324,7 @@ function kamera(dt) {
     const vx = pl.x - bx * voraus;
     const vz = pl.z - bz * voraus;
     _blick.set(vx, fahrbahn(vx, vz) + 1.0 + pl.hop * 0.3, vz); // auf der Brücke den Planken folgen, nicht der Schlucht darunter
-    fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6 + camRuck * KAMERA.ruckFov; // beim Turbo reißt das Bild auf
+    fov = 58 + camTempo * 0.36 + clamp(pl.turboT / 0.5, 0, 1) * 6 + camRuck * KAMERA.ruckFov + pl.duck * KAMERA.duckFov; // beim Turbo reißt das Bild auf
     rate = state === 'countdown' ? 2.5 : 9;
     rollZiel = -(pl.steer * KAMERA.neigen * clamp(pl.speed / 18, 0, 1) + pl.driftSeite * pl.driftEin * KAMERA.neigenDrift);
     zittern = (pl.grounded ? 1 : 0.25) * KAMERA.zittern * clamp((pl.speed - KAMERA.zitternAb) / 10, 0, 1) + camRuck * 0.03;
@@ -1471,7 +1507,7 @@ function schritt(dt) {
   r.rotation.z = -pl.steer * 0.07 - pl.driftSeite * 0.1 * pl.driftEin + (pl.sturz ? pl.sturz.roll : 0); // im Sturz überschlägt es sich
   figur.update(dt, {
     t, speed: pl.speed, steer: pl.steer, grounded: pl.grounded, bumpT: pl.bumpT,
-    squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0,
+    squash: pl.squash, invuln: pl.invuln, push: pl.schubT > 0, jubel: state === 'finish' || pl.trick !== 0, duck: pl.duck, brems: pl.brems,
   });
   if (state === 'countdown') pl.squash = Math.max(0, pl.squash - dt * 5);
   }

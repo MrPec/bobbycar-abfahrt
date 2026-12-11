@@ -314,6 +314,7 @@ export const sfx = {
     ton(900, 620, 0.25, { vol: 0.08 });
   },
   quietsch: () => rausch(0.22, 2300 + Math.random() * 500, 0.09),
+  bremse: () => rausch(0.18, 520 + Math.random() * 260, 0.12), // die Füße schleifen über den Boden
   driftStufe: (n) => [0, 1].forEach((i) => ton(660 * n * (1 + i * 0.5), 0, 0.14, { type: 'triangle', vol: 0.16, delay: i * 0.07 })),
   stups: () => ton(210, 110, 0.12, { type: 'square', vol: 0.12 }), // zwei Autos berühren sich
   vorbei: (stark = 1) => wusch(0.3 * stark, 500, 2000, 0.3), // knapp an einem Hindernis oder einem anderen Fahrer vorbei

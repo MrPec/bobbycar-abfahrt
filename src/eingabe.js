@@ -1,11 +1,14 @@
-// Tastatur, Touch-Knöpfe und Neigen des Handys. Gesteuert wird nur mit Lenken und Springen –
-// wer die Sprungtaste gedrückt hält und dabei lenkt, driftet.
+// Tastatur, Touch-Knöpfe und Neigen des Handys. Am Handy wird nur gelenkt und gesprungen –
+// wer den Finger nach dem Sprung liegen lässt und dabei lenkt, driftet.
+// An der Tastatur kommen Ducken (schneller), Aufrichten (bremsen) und eine eigene Drift-Taste dazu.
 
 export const input = {
   left: false,
   right: false,
   jumpBuf: 0, // ein Sprung wird kurz vorgemerkt, falls man einen Tick zu früh drückt
-  halten: false, // die Sprungtaste (oder der Finger) ist noch unten: so wird gedriftet
+  halten: false, // die Drift-Taste (oder der Finger nach dem Sprung) ist unten: so wird gedriftet
+  ducken: false, // Pfeil hoch: geduckt geht es schneller, aber die Lenkung wird träger
+  bremsen: false, // Pfeil runter: aufrichten und bremsen
   tilt: 0, // Lenkung durch Neigen des Handys, -1 … 1
   tiltAktiv: false,
   get steer() {
@@ -61,9 +64,14 @@ const TASTEN = {
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
+  ArrowUp: 'ducken',
+  KeyW: 'ducken',
+  ArrowDown: 'bremsen',
+  KeyS: 'bremsen',
+  ControlLeft: 'halten',
+  ControlRight: 'halten',
+  ShiftLeft: 'halten', // für alle, die mit WASD fahren: Strg+W würde das Browserfenster schließen
 };
-
-let sprungTaste = '';
 
 /** onKey bekommt 'jump' oder den Tastencode (für Start, Pause, Ton …). */
 export function initInput(onKey) {
@@ -72,25 +80,24 @@ export function initInput(onKey) {
       input[TASTEN[e.code]] = true;
       e.preventDefault();
       if (!e.repeat) onKey(e.code); // vor dem Start wählen die Pfeiltasten die Figur
-    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    } else if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) {
         input.jumpBuf = 0.18;
-        input.halten = true;
-        sprungTaste = e.code;
         onKey('jump');
       }
-    } else if (!e.repeat) {
-      onKey(e.code);
+    } else {
+      // Wer gerade driftet, hält Strg: Dann sollen P, M und G nicht Drucken, Verkleinern oder Suchen auslösen
+      if (e.ctrlKey && /^Key[GMP]$/.test(e.code)) e.preventDefault();
+      if (!e.repeat) onKey(e.code);
     }
   });
   addEventListener('keyup', (e) => {
     if (TASTEN[e.code]) input[TASTEN[e.code]] = false;
-    if (e.code === sprungTaste) input.halten = false;
     if (e.code === 'Space') e.preventDefault();
   });
   addEventListener('blur', () => {
-    input.left = input.right = input.halten = false;
+    input.left = input.right = input.halten = input.ducken = input.bremsen = false;
   });
   // Der Finger, der gesprungen ist, hält den Drift – bis genau dieser Finger wieder loslässt
   let finger = null;
